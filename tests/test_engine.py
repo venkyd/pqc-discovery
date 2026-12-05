@@ -1,0 +1,174 @@
+import json
+from datetime import datetime, timezone
+
+import pytest
+
+from pqc.collectors import base
+from pqc.engagement import Engagement
+from pqc.engine import run, write_outputs
+from pqc.policy import load_policy
+
+NOW = datetime(2026, 12, 5, 10, 0, 0, tzinfo=timezone.utc)
+
+
+def draft(target, algorithm="RSA", function="signature", key_size=2048, **extra):
+    record = {
+        "asset": {
+            "type": "tls_certificate",
+            "name": target,
+            "environment": "network",
+            "location": f"tls/{target}/cert/0",
+        },
+        "crypto": {"function": function, "algorithm": algorithm, "key_size": key_size},
+        "evidence": f"certificate presented by {target}",
+        "confidence": "high",
+    }
+    record.update(extra)
+    return record
+
+
+class Fake:
+    name = "fake"
+    scope_kind = "tls"
+
+    def __init__(self, make=None, fail_on=None):
+        self.make = make or (lambda t: [draft(t)])
+        self.fail_on = fail_on
+        self.seen = []
+
+    def collect(self, targets, engagement):
+        for target in targets:
+            self.seen.append(target)
+            if target == self.fail_on:
+                raise RuntimeError("connection refused")
+            yield from self.make(target)
+
+
+@pytest.fixture
+def engagement():
+    return Engagement.model_validate(
+        {
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {"tls": ["a:1", "b:2"]},
+            "collectors": ["fake"],
+        }
+    )
+
+
+@pytest.fixture
+def policy():
+    return load_policy("nist")
+
+
+@pytest.fixture
+def fake():
+    def install(**kwargs):
+        collector = Fake(**kwargs)
+        base.register(collector)
+        return collector
+
+    yield install
+    base.unregister("fake")
+
+
+def test_run_finalizes_drafts(engagement, policy, fake):
+    fake()
+    result = run(engagement, policy, now=NOW)
+    assert result.ok
+    assert result.run_id == "2026-12-05T10:00:00Z-lab"
+    assert len(result.findings) == 2
+    f = result.findings[0]
+    assert f.collector == "fake"
+    assert f.id.startswith("fake:")
+    assert f.crypto.quantum_risk == "signature"
+    assert f.crypto.policy_rule == "nist/classical-signature"
+    assert f.run.collected_at == "2026-12-05T10:00:00Z"
+    assert [s.status for s in result.surfaces] == ["ok", "ok"]
+
+
+def test_findings_are_sorted_by_id_and_stable_across_runs(engagement, policy, fake):
+    fake()
+    first = run(engagement, policy, now=NOW)
+    second = run(engagement, policy, now=datetime(2027, 1, 1, tzinfo=timezone.utc))
+    ids = [f.id for f in first.findings]
+    assert ids == sorted(ids)
+    assert ids == [f.id for f in second.findings]
+
+
+def test_one_failing_target_does_not_stop_the_others(engagement, policy, fake):
+    fake(fail_on="a:1")
+    result = run(engagement, policy, now=NOW)
+    assert not result.ok
+    by_target = {s.target: s for s in result.surfaces}
+    assert by_target["a:1"].status == "failed"
+    assert "connection refused" in by_target["a:1"].error
+    assert by_target["b:2"].status == "ok"
+    assert [f.asset.name for f in result.findings] == ["b:2"]
+
+
+def test_invalid_draft_is_dropped_and_the_rest_kept(engagement, policy, fake):
+    def make(target):
+        return [
+            draft(target),
+            draft(target, evidence=""),
+            draft(target, private_key="secret"),
+            {"asset": {}},
+            "not a dict",
+        ]
+
+    fake(make=make)
+    result = run(engagement, policy, now=NOW)
+    assert len(result.findings) == 2
+    assert all(s.dropped == 4 and s.findings == 1 for s in result.surfaces)
+    assert result.ok
+
+
+def test_duplicate_ids_are_dropped(engagement, policy, fake):
+    fake(make=lambda t: [draft(t), draft(t)])
+    result = run(engagement, policy, now=NOW)
+    assert len(result.findings) == 2
+    assert all(s.dropped == 1 for s in result.surfaces)
+
+
+def test_only_filters_collectors(engagement, policy, fake):
+    collector = fake()
+    result = run(engagement, policy, only=["other"], now=NOW)
+    assert collector.seen == []
+    assert result.findings == []
+
+
+def test_collector_with_no_targets_is_reported(policy, fake):
+    fake()
+    eng = Engagement.model_validate(
+        {
+            "name": "lab", "tier": "small", "policy_profile": "nist",
+            "model_mode": "off", "scope": {}, "collectors": ["fake"],
+        }
+    )
+    result = run(eng, policy, now=NOW)
+    assert not result.ok
+    assert "no targets" in result.surfaces[0].error
+
+
+def test_unknown_collector_raises(engagement, policy):
+    with pytest.raises(base.UnknownCollector, match="fake"):
+        run(engagement, policy, now=NOW)
+
+
+def test_write_outputs(engagement, policy, fake, tmp_path):
+    fake(fail_on="a:1")
+    result = run(engagement, policy, now=NOW)
+    out = tmp_path / "out"
+    write_outputs(result, out)
+    findings = json.loads((out / "findings.json").read_text())
+    summary = json.loads((out / "run.json").read_text())
+    assert [f["id"] for f in findings] == [f.id for f in result.findings]
+    assert summary["run_id"] == result.run_id
+    assert summary["ok"] is False
+    assert {s["target"]: s["status"] for s in summary["surfaces"]} == {
+        "a:1": "failed",
+        "b:2": "ok",
+    }

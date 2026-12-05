@@ -1,0 +1,70 @@
+import json
+
+import pytest
+import yaml
+
+from pqc.cli import main
+from pqc.collectors import base
+from tests.test_engine import Fake
+
+
+def write_engagement(tmp_path, **overrides):
+    data = {
+        "name": "lab",
+        "tier": "small",
+        "policy_profile": "nist",
+        "model_mode": "off",
+        "scope": {"tls": ["a:1", "b:2"]},
+        "collectors": ["fake"],
+    }
+    data.update(overrides)
+    path = tmp_path / "engagement.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return path
+
+
+@pytest.fixture
+def fake():
+    def install(**kwargs):
+        base.register(Fake(**kwargs))
+
+    yield install
+    base.unregister("fake")
+
+
+def test_run_writes_outputs_next_to_the_engagement(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    findings = json.loads((tmp_path / "out" / "findings.json").read_text())
+    assert len(findings) == 2
+    assert "2 findings" in capsys.readouterr().out
+
+
+def test_run_exits_1_when_a_target_fails_but_still_writes(tmp_path, fake, capsys):
+    fake(fail_on="a:1")
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 1
+    assert (tmp_path / "out" / "findings.json").is_file()
+    assert "connection refused" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "overrides,message",
+    [
+        ({"collectors": ["nope"]}, "unknown collector"),
+        ({"policy_profile": "absent"}, "policy profile"),
+        ({"tier": "huge"}, "tier"),
+    ],
+)
+def test_configuration_errors_exit_2_before_collecting(tmp_path, fake, capsys, overrides, message):
+    fake()
+    path = write_engagement(tmp_path, **overrides)
+    assert main(["run", str(path)]) == 2
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_missing_engagement_file_exits_2(tmp_path, capsys):
+    assert main(["run", str(tmp_path / "absent.yaml")]) == 2
+    assert "not found" in capsys.readouterr().err

@@ -1,0 +1,136 @@
+"""Run collectors for an engagement and turn their drafts into validated findings."""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+from pydantic import ValidationError
+
+from pqc.collectors.base import get
+from pqc.engagement import Engagement
+from pqc.finding import Finding, stable_id
+from pqc.policy import Policy
+
+log = logging.getLogger("pqc")
+
+
+@dataclass
+class SurfaceResult:
+    collector: str
+    target: str
+    status: str
+    findings: int = 0
+    dropped: int = 0
+    error: Optional[str] = None
+
+
+@dataclass
+class RunResult:
+    run_id: str
+    findings: list[Finding] = field(default_factory=list)
+    surfaces: list[SurfaceResult] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return all(s.status == "ok" for s in self.surfaces)
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def finalize(draft: dict, collector: str, run_meta: dict, policy: Policy) -> Finding:
+    crypto = dict(draft["crypto"])
+    risk, rule = policy.classify(
+        crypto["algorithm"], crypto["function"], crypto.get("key_size")
+    )
+    crypto["quantum_risk"] = risk
+    crypto["policy_rule"] = rule
+    record = dict(draft)
+    record.update(
+        crypto=crypto,
+        collector=collector,
+        run=run_meta,
+        id=stable_id(
+            collector,
+            draft["asset"]["location"],
+            crypto["function"],
+            crypto["algorithm"],
+            crypto.get("key_size"),
+        ),
+    )
+    return Finding.model_validate(record)
+
+
+def run(
+    engagement: Engagement,
+    policy: Policy,
+    only: Optional[list[str]] = None,
+    now: Optional[datetime] = None,
+) -> RunResult:
+    now = now or datetime.now(timezone.utc)
+    run_meta = {"id": f"{_stamp(now)}-{engagement.name}", "collected_at": _stamp(now)}
+    result = RunResult(run_id=run_meta["id"])
+    seen: set[str] = set()
+
+    for name in engagement.collectors:
+        if only and name not in only:
+            continue
+        collector = get(name)
+        targets = engagement.targets(collector.scope_kind)
+        if not targets:
+            result.surfaces.append(
+                SurfaceResult(name, "-", "failed", error="no targets in scope for this collector")
+            )
+            continue
+        for target in targets:
+            surface = SurfaceResult(name, str(target), "ok")
+            result.surfaces.append(surface)
+            try:
+                engagement.require_in_scope(collector.scope_kind, target)
+                drafts = list(collector.collect([target], engagement))
+            except Exception as exc:  # one target failing must not stop the run
+                surface.status = "failed"
+                surface.error = f"{type(exc).__name__}: {exc}"
+                log.error("%s failed on %s: %s", name, target, surface.error)
+                continue
+            for draft in drafts:
+                try:
+                    finding = finalize(draft, name, run_meta, policy)
+                except (ValidationError, KeyError, TypeError, ValueError) as exc:
+                    surface.dropped += 1
+                    log.error("%s emitted an invalid record for %s: %s", name, target, exc)
+                    continue
+                if finding.id in seen:
+                    surface.dropped += 1
+                    log.error("%s emitted duplicate id %s", name, finding.id)
+                    continue
+                seen.add(finding.id)
+                result.findings.append(finding)
+                surface.findings += 1
+
+    result.findings.sort(key=lambda f: f.id)
+    return result
+
+
+def write_outputs(result: RunResult, out_dir: Path) -> None:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "findings.json").write_text(
+        json.dumps([f.model_dump(mode="json") for f in result.findings], indent=2) + "\n"
+    )
+    (out_dir / "run.json").write_text(
+        json.dumps(
+            {
+                "run_id": result.run_id,
+                "ok": result.ok,
+                "surfaces": [asdict(s) for s in result.surfaces],
+            },
+            indent=2,
+        )
+        + "\n"
+    )

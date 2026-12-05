@@ -57,9 +57,13 @@ def _stamp(moment: datetime) -> str:
 
 def finalize(draft: dict, collector: str, run_meta: dict, policy: Policy) -> Finding:
     crypto = dict(draft["crypto"])
-    risk, rule = policy.classify(
-        crypto["algorithm"], crypto["function"], crypto.get("key_size")
-    )
+    library = draft.get("library")
+    if library:
+        risk, rule = policy.classify_library(library["name"], library["version"])
+    else:
+        risk, rule = policy.classify(
+            crypto["algorithm"], crypto["function"], crypto.get("key_size")
+        )
     crypto["quantum_risk"] = risk
     crypto["policy_rule"] = rule
     record = dict(draft)

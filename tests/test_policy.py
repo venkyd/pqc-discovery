@@ -55,3 +55,32 @@ def test_invalid_profile_raises(tmp_path):
     (tmp_path / "bad.yaml").write_text("profile: bad\nrules:\n  - id: x\n")
     with pytest.raises(PolicyError, match="bad"):
         load_policy("bad", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "name,version,risk,rule",
+    [
+        ("OpenSSL", "1.1.1t-r2", "no_pqc_support", "nist/openssl-pqc-since-3.5"),
+        ("openssl", "3.4.9", "no_pqc_support", "nist/openssl-pqc-since-3.5"),
+        ("OpenSSL", "3.5", "pqc_ready", "nist/openssl-pqc-since-3.5"),
+        ("OpenSSL", "3.5.0", "pqc_ready", "nist/openssl-pqc-since-3.5"),
+        ("OpenSSL", "3.10.1", "pqc_ready", "nist/openssl-pqc-since-3.5"),
+        ("Go", "1.22", "no_pqc_support", "nist/go-pqc-since-1.24"),
+        ("Go", "1.24.3", "pqc_ready", "nist/go-pqc-since-1.24"),
+        ("LibreSSL", "3.9", "unknown", "nist/unmatched"),
+        ("OpenSSL", "unknown", "unknown", "nist/unmatched"),
+        ("OpenSSL", "", "unknown", "nist/unmatched"),
+    ],
+)
+def test_library_classification(nist, name, version, risk, rule):
+    assert nist.classify_library(name, version) == (risk, rule)
+
+
+def test_library_rule_with_unparseable_version_is_rejected(tmp_path):
+    (tmp_path / "bad.yaml").write_text(
+        "profile: bad\n"
+        "rules:\n  - {id: r, algorithms: [RSA], quantum_risk: hndl}\n"
+        "libraries:\n  - {id: l, name: OpenSSL, pqc_since: soon}\n"
+    )
+    with pytest.raises(PolicyError, match="pqc_since"):
+        load_policy("bad", tmp_path)

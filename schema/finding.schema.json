@@ -23,6 +23,8 @@
             "source_code",
             "tls_endpoint",
             "tls_certificate",
+            "certificate_config",
+            "issuer",
             "key",
             "library",
             "other"
@@ -43,6 +45,18 @@
     "Certificate": {
       "additionalProperties": false,
       "properties": {
+        "fingerprint_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fingerprint Sha256"
+        },
         "issuer": {
           "title": "Issuer",
           "type": "string"
@@ -85,6 +99,7 @@
             "key_generation",
             "symmetric",
             "hash",
+            "library",
             "unknown"
           ],
           "title": "Function",
@@ -127,6 +142,8 @@
             "weakened",
             "hybrid",
             "pqc",
+            "no_pqc_support",
+            "pqc_ready",
             "unknown"
           ],
           "title": "Quantum Risk",
@@ -187,6 +204,33 @@
         }
       },
       "title": "Enrichment",
+      "type": "object"
+    },
+    "Library": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "package": {
+          "minLength": 1,
+          "title": "Package",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "package"
+      ],
+      "title": "Library",
       "type": "object"
     },
     "Relation": {
@@ -282,6 +326,17 @@
     "id": {
       "title": "Id",
       "type": "string"
+    },
+    "library": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Library"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "relations": {
       "items": {

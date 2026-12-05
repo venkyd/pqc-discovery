@@ -1,11 +1,12 @@
 """Deterministic classification of an algorithm into a quantum risk category."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Optional
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from pqc.finding import QuantumRisk
 
@@ -33,12 +34,37 @@ class PolicyRule(BaseModel):
         return True
 
 
+_VERSION = re.compile(r"\d+(?:\.\d+)*")
+
+
+def parse_version(text: str) -> Optional[tuple[int, ...]]:
+    """Leading dotted number of a version string: '1.1.1t-r2' -> (1, 1, 1)."""
+    match = _VERSION.match(text.strip())
+    return tuple(int(part) for part in match.group(0).split(".")) if match else None
+
+
+class LibraryRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    pqc_since: str
+
+    @field_validator("pqc_since")
+    @classmethod
+    def _parses(cls, value: str) -> str:
+        if parse_version(value) is None:
+            raise ValueError(f"pqc_since {value!r} is not a version number")
+        return value
+
+
 class Policy(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     profile: str = Field(min_length=1)
     references: list[str] = Field(default_factory=list)
     rules: list[PolicyRule] = Field(min_length=1)
+    libraries: list[LibraryRule] = Field(default_factory=list)
 
     def classify(
         self, algorithm: str, function: str, key_size: Optional[int]
@@ -46,6 +72,14 @@ class Policy(BaseModel):
         for rule in self.rules:
             if rule.matches(algorithm, function, key_size):
                 return rule.quantum_risk, rule.id
+        return "unknown", f"{self.profile}/unmatched"
+
+    def classify_library(self, name: str, version: str) -> tuple[str, str]:
+        have = parse_version(version)
+        for rule in self.libraries:
+            if rule.name.casefold() == name.casefold() and have is not None:
+                need = parse_version(rule.pqc_since)
+                return ("no_pqc_support" if have < need else "pqc_ready"), rule.id
         return "unknown", f"{self.profile}/unmatched"
 
 

@@ -110,3 +110,31 @@ def test_same_input_gives_identical_output():
         build_cbom(findings(), "run-1")["serialNumber"]
         != build_cbom(findings(), "run-2")["serialNumber"]
     )
+
+
+def library_finding():
+    return Finding.model_validate(
+        finding_dict(
+            collector="k8s",
+            location="image/alpine:3.14/library/libcrypto1.1",
+            function="library",
+            algorithm="OpenSSL",
+            key_size=None,
+            quantum_risk="no_pqc_support",
+            policy_rule="nist/openssl-pqc-since-3.5",
+            asset_type="library",
+            library={"name": "OpenSSL", "version": "1.1.1t-r2", "package": "libcrypto1.1"},
+        )
+    )
+
+
+def test_library_finding_becomes_a_library_component():
+    doc = build_cbom([library_finding()], "run-1")
+    (component,) = doc["components"]
+    assert component["type"] == "library"
+    assert component["name"] == "libcrypto1.1"
+    assert component["version"] == "1.1.1t-r2"
+    assert "cryptoProperties" not in component
+    assert props(component)["pqc:quantum_risk"] == "no_pqc_support"
+    assert props(component)["pqc:library"] == "OpenSSL"
+    assert JsonStrictValidator(SchemaVersion.V1_6).validate_str(json.dumps(doc)) is None

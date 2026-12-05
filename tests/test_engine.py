@@ -197,3 +197,35 @@ def test_write_outputs(engagement, policy, fake, tmp_path):
         "a:1": "failed",
         "b:2": "ok",
     }
+
+
+def library_draft(target, version="1.1.1t-r2"):
+    return {
+        "asset": {
+            "type": "library", "name": f"libcrypto1.1 {version}",
+            "environment": "kubernetes", "location": f"image/{target}/library/libcrypto1.1",
+        },
+        "crypto": {"function": "library", "algorithm": "OpenSSL"},
+        "library": {"name": "OpenSSL", "version": version, "package": "libcrypto1.1"},
+        "evidence": f"image {target} contains libcrypto1.1 {version}",
+        "confidence": "high",
+    }
+
+
+def test_library_drafts_are_classified_by_version(engagement, policy, fake):
+    fake(make=lambda t: [library_draft(t, "1.1.1t-r2" if t == "a:1" else "3.5.2")])
+    result = run(engagement, policy, now=NOW)
+    risks = {f.asset.location: f.crypto.quantum_risk for f in result.findings}
+    assert risks == {
+        "image/a:1/library/libcrypto1.1": "no_pqc_support",
+        "image/b:2/library/libcrypto1.1": "pqc_ready",
+    }
+    assert all(f.crypto.policy_rule == "nist/openssl-pqc-since-3.5" for f in result.findings)
+
+
+def test_library_id_does_not_change_when_the_version_does(engagement, policy, fake):
+    fake(make=lambda t: [library_draft(t, "1.1.1")])
+    before = [f.id for f in run(engagement, policy, now=NOW).findings]
+    base.unregister("fake")
+    fake(make=lambda t: [library_draft(t, "3.5.0")])
+    assert [f.id for f in run(engagement, policy, now=NOW).findings] == before

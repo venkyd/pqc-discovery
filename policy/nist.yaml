@@ -41,3 +41,16 @@ rules:
     algorithms: [AES, DES, 3DES]
     max_key_size: 255
     quantum_risk: weakened
+
+# Libraries: a version below pqc_since cannot do PQC at all, so everything
+# built on it is blocked until it is upgraded. Only list a library when the
+# first PQC-capable version is certain.
+libraries:
+  # OpenSSL 3.5 added ML-KEM, ML-DSA and SLH-DSA and hybrid TLS groups.
+  - id: nist/openssl-pqc-since-3.5
+    name: OpenSSL
+    pqc_since: "3.5"
+  # Go 1.24 added crypto/mlkem and enabled X25519MLKEM768 in crypto/tls.
+  - id: nist/go-pqc-since-1.24
+    name: Go
+    pqc_since: "1.24"

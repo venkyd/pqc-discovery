@@ -34,6 +34,8 @@ def _properties(finding: Finding) -> list[dict]:
     }
     if crypto.key_size:
         values["pqc:key_size"] = str(crypto.key_size)
+    if finding.library:
+        values["pqc:library"] = finding.library.name
     return [{"name": name, "value": value} for name, value in values.items()]
 
 
@@ -56,13 +58,23 @@ def _crypto_properties(finding: Finding) -> dict:
 
 
 def _component(finding: Finding) -> dict:
-    return {
-        "type": "cryptographic-asset",
+    common = {
         "bom-ref": finding.id,
-        "name": _name(finding),
-        "cryptoProperties": _crypto_properties(finding),
         "evidence": {"occurrences": [{"location": finding.asset.location}]},
         "properties": _properties(finding),
+    }
+    if finding.library:
+        return {
+            "type": "library",
+            "name": finding.library.package,
+            "version": finding.library.version,
+            **common,
+        }
+    return {
+        "type": "cryptographic-asset",
+        "name": _name(finding),
+        "cryptoProperties": _crypto_properties(finding),
+        **common,
     }
 
 

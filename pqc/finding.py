@@ -9,14 +9,18 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SCHEMA_VERSION = 2
 
-QuantumRisk = Literal["hndl", "signature", "weakened", "hybrid", "pqc", "unknown"]
+QuantumRisk = Literal[
+    "hndl", "signature", "weakened", "hybrid", "pqc",
+    "no_pqc_support", "pqc_ready", "unknown",
+]
 CryptoFunction = Literal[
     "key_exchange", "encryption", "signature", "key_generation",
-    "symmetric", "hash", "unknown",
+    "symmetric", "hash", "library", "unknown",
 ]
 Confidence = Literal["high", "medium", "low"]
 AssetType = Literal[
-    "source_code", "tls_endpoint", "tls_certificate", "key", "library", "other",
+    "source_code", "tls_endpoint", "tls_certificate", "certificate_config",
+    "issuer", "key", "library", "other",
 ]
 RelationType = Literal["depends_on", "uses", "protects", "owned_by", "runs_in"]
 
@@ -51,6 +55,13 @@ class Certificate(_Strict):
     not_after: str
     issuer: str
     subject: str
+    fingerprint_sha256: Optional[str] = None
+
+
+class Library(_Strict):
+    name: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    package: str = Field(min_length=1)
 
 
 class Relation(_Strict):
@@ -88,6 +99,7 @@ class Finding(_Strict):
     asset: Asset
     crypto: Crypto
     certificate: Optional[Certificate] = None
+    library: Optional[Library] = None
     relations: list[Relation] = Field(default_factory=list)
     evidence: str = Field(min_length=1)
     confidence: Confidence
@@ -105,6 +117,14 @@ class Finding(_Strict):
         )
         if self.id != expected:
             raise ValueError(f"id {self.id!r} is not the stable id {expected!r}")
+        return self
+
+    @model_validator(mode="after")
+    def _library_block_matches_function(self) -> "Finding":
+        if (self.crypto.function == "library") != (self.library is not None):
+            raise ValueError(
+                "a library block is required when, and only when, crypto.function is 'library'"
+            )
         return self
 
 

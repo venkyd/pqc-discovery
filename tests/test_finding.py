@@ -82,3 +82,55 @@ def test_key_material_field_is_rejected():
 def test_schema_file_is_current():
     on_disk = json.loads(Path("schema/finding.schema.json").read_text())
     assert on_disk == Finding.model_json_schema()
+
+
+def library_dict(**overrides):
+    base = dict(
+        collector="k8s",
+        location="image/alpine:3.14/library/libcrypto1.1",
+        function="library",
+        algorithm="OpenSSL",
+        key_size=None,
+        quantum_risk="no_pqc_support",
+        policy_rule="nist/openssl-pqc-since-3.5",
+        asset_type="library",
+        library={"name": "OpenSSL", "version": "1.1.1t-r2", "package": "libcrypto1.1"},
+    )
+    base.update(overrides)
+    return finding_dict(**base)
+
+
+def test_library_finding_is_valid():
+    f = Finding.model_validate(library_dict())
+    assert f.library.version == "1.1.1t-r2"
+    assert f.crypto.quantum_risk == "no_pqc_support"
+
+
+def test_pqc_ready_is_a_valid_risk():
+    Finding.model_validate(library_dict(quantum_risk="pqc_ready"))
+
+
+def test_library_function_requires_a_library_block():
+    with pytest.raises(ValidationError, match="library"):
+        Finding.model_validate(library_dict(library=None))
+
+
+def test_library_block_requires_the_library_function():
+    with pytest.raises(ValidationError, match="library"):
+        Finding.model_validate(
+            finding_dict(library={"name": "OpenSSL", "version": "3.0", "package": "openssl"})
+        )
+
+
+def test_certificate_fingerprint_is_optional():
+    cert = {"not_before": "2026-01-01", "not_after": "2036-01-01", "issuer": "CN=a", "subject": "CN=a"}
+    assert Finding.model_validate(finding_dict(certificate=cert)).certificate.fingerprint_sha256 is None
+    with_fp = Finding.model_validate(
+        finding_dict(certificate={**cert, "fingerprint_sha256": "ab" * 32})
+    )
+    assert with_fp.certificate.fingerprint_sha256 == "ab" * 32
+
+
+@pytest.mark.parametrize("asset_type", ["certificate_config", "issuer"])
+def test_new_asset_types(asset_type):
+    Finding.model_validate(finding_dict(asset_type=asset_type))

@@ -1,0 +1,43 @@
+# NIST profile. Rules are evaluated top to bottom; the first match wins.
+# A rule matches when the algorithm is listed (case-insensitive), the function
+# is listed (or the rule lists no functions), and, if max_key_size is set, the
+# key size is known and at or below it.
+profile: nist
+references:
+  - FIPS 203 (ML-KEM)
+  - FIPS 204 (ML-DSA)
+  - FIPS 205 (SLH-DSA)
+  - NIST IR 8547 (deprecate classical public-key algorithms 2030, disallow 2035)
+rules:
+  - id: nist/hybrid-key-establishment
+    algorithms: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024]
+    quantum_risk: hybrid
+
+  - id: nist/pqc-key-establishment
+    algorithms: [ML-KEM-512, ML-KEM-768, ML-KEM-1024, MLKEM512, MLKEM768, MLKEM1024]
+    quantum_risk: pqc
+
+  - id: nist/pqc-signature
+    algorithms: [ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA]
+    quantum_risk: pqc
+
+  - id: nist/classical-signature
+    algorithms: [RSA, ECDSA, DSA, EdDSA, Ed25519, Ed448]
+    functions: [signature]
+    quantum_risk: signature
+
+  # key_generation is included on purpose: when a key is generated and its use
+  # is not visible, assume it may protect confidentiality (harvest now, decrypt
+  # later), which is the more urgent case.
+  - id: nist/classical-key-establishment
+    algorithms:
+      [RSA, DH, ECDH, EC, ECDSA, X25519, X448,
+       secp256r1, secp384r1, secp521r1, prime256v1, P-256, P-384, P-521,
+       ffdhe2048, ffdhe3072, ffdhe4096]
+    functions: [key_exchange, encryption, key_generation]
+    quantum_risk: hndl
+
+  - id: nist/weak-symmetric
+    algorithms: [AES, DES, 3DES]
+    max_key_size: 255
+    quantum_risk: weakened

@@ -280,6 +280,41 @@
       ],
       "title": "Run",
       "type": "object"
+    },
+    "ScoreDetail": {
+      "additionalProperties": false,
+      "description": "How a score was reached. `assumed` names the inputs that were unknown and\ntook the policy default, so a reader can see which rankings rest on guesses.",
+      "properties": {
+        "assumed": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumed",
+          "type": "array"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "very_high"
+          ],
+          "title": "Effort",
+          "type": "string"
+        },
+        "factors": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Factors",
+          "type": "object"
+        }
+      },
+      "required": [
+        "effort"
+      ],
+      "title": "ScoreDetail",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -365,6 +400,17 @@
       ],
       "default": null,
       "title": "Score"
+    },
+    "score_detail": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScoreDetail"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

@@ -54,3 +54,45 @@ libraries:
   - id: nist/go-pqc-since-1.24
     name: Go
     pqc_since: "1.24"
+
+# Scoring. score = risk_weight x exposure_factor x one more factor:
+# data shelf life for hndl, certificate lifetime for signature.
+scoring:
+  # hndl is highest because the exposure exists today: traffic recorded now
+  # can be decrypted later. hybrid and PQC need no action.
+  risk_weight:
+    hndl: 100
+    signature: 60
+    no_pqc_support: 50
+    weakened: 40
+    unknown: 30
+    hybrid: 0
+    pqc: 0
+    pqc_ready: 0
+  exposure_factor:
+    internet: 1.0
+    internal: 0.7
+  # hndl: how many years the protected data must stay secret.
+  shelf_life_factor:
+    - {min_years: 10, factor: 1.0}
+    - {min_years: 5, factor: 0.8}
+    - {min_years: 0, factor: 0.5}
+  # signature: by when the certificate expires, against the NIST IR 8547
+  # dates (classical signatures deprecated after 2030, disallowed after 2035).
+  lifetime_factor:
+    - {expires_from: "2035-01-01", factor: 1.0}
+    - {expires_from: "2030-01-01", factor: 0.8}
+    - {expires_from: "0001-01-01", factor: 0.5}
+  # Effort to change, a separate axis from priority.
+  effort:
+    configuration: low
+    own: medium
+    vendor: high
+    hardware: very_high
+  # Used when an input is unknown. Conservative on purpose; the finding is
+  # marked so the report can say which rankings rest on assumptions.
+  defaults:
+    exposure: internet
+    shelf_life_years: 10
+    lifetime_factor: 1.0
+    effort: high

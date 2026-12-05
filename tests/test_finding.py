@@ -134,3 +134,14 @@ def test_certificate_fingerprint_is_optional():
 @pytest.mark.parametrize("asset_type", ["certificate_config", "issuer"])
 def test_new_asset_types(asset_type):
     Finding.model_validate(finding_dict(asset_type=asset_type))
+
+
+def test_score_detail_is_optional_and_strict():
+    assert Finding.model_validate(finding_dict()).score_detail is None
+    scored = Finding.model_validate(
+        finding_dict(score=60.0, score_detail={"effort": "high", "assumed": ["exposure"],
+                                               "factors": {"risk_weight": 60.0}})
+    )
+    assert scored.score_detail.effort == "high"
+    with pytest.raises(ValidationError):
+        Finding.model_validate(finding_dict(score_detail={"effort": "enormous"}))

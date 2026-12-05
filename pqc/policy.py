@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional, get_args
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator,
+)
 
-from pqc.finding import QuantumRisk
+from pqc.finding import Effort, QuantumRisk
 
 
 class PolicyError(Exception):
@@ -59,6 +62,62 @@ class LibraryRule(BaseModel):
         return value
 
 
+class ShelfLifeBand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    min_years: int = Field(ge=0)
+    factor: float = Field(ge=0, le=1)
+
+
+class LifetimeBand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expires_from: str
+    factor: float = Field(ge=0, le=1)
+
+    @field_validator("expires_from")
+    @classmethod
+    def _is_a_date(cls, value: str) -> str:
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            raise ValueError(f"expires_from {value!r} is not a date (YYYY-MM-DD)") from None
+        return value
+
+
+class ScoringDefaults(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    exposure: str
+    shelf_life_years: int = Field(ge=0)
+    lifetime_factor: float = Field(ge=0, le=1)
+    effort: Effort
+
+
+class Scoring(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    risk_weight: dict[str, float]
+    exposure_factor: dict[str, float]
+    shelf_life_factor: list[ShelfLifeBand] = Field(min_length=1)
+    lifetime_factor: list[LifetimeBand] = Field(min_length=1)
+    effort: dict[str, Effort]
+    defaults: ScoringDefaults
+
+    @model_validator(mode="after")
+    def _covers_every_case(self) -> "Scoring":
+        missing = sorted(set(get_args(QuantumRisk)) - set(self.risk_weight))
+        if missing:
+            raise ValueError(f"risk_weight is missing {', '.join(missing)}")
+        if self.defaults.exposure not in self.exposure_factor:
+            raise ValueError("defaults.exposure is not one of the exposure_factor entries")
+        if not any(band.min_years == 0 for band in self.shelf_life_factor):
+            raise ValueError("shelf_life_factor needs a band with min_years 0")
+        if not any(band.expires_from == "0001-01-01" for band in self.lifetime_factor):
+            raise ValueError("lifetime_factor needs a band with expires_from 0001-01-01")
+        return self
+
+
 class Policy(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -66,6 +125,7 @@ class Policy(BaseModel):
     references: list[str] = Field(default_factory=list)
     rules: list[PolicyRule] = Field(min_length=1)
     libraries: list[LibraryRule] = Field(default_factory=list)
+    scoring: Optional[Scoring] = None
 
     def classify(
         self, algorithm: str, function: str, key_size: Optional[int]

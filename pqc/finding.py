@@ -23,6 +23,7 @@ AssetType = Literal[
     "issuer", "key", "library", "other",
 ]
 RelationType = Literal["depends_on", "uses", "protects", "owned_by", "runs_in"]
+Effort = Literal["low", "medium", "high", "very_high"]
 
 
 class _Strict(BaseModel):
@@ -78,6 +79,15 @@ class Enrichment(_Strict):
     sources: list[str] = Field(default_factory=list)
 
 
+class ScoreDetail(_Strict):
+    """How a score was reached. `assumed` names the inputs that were unknown and
+    took the policy default, so a reader can see which rankings rest on guesses."""
+
+    effort: Effort
+    assumed: list[str] = Field(default_factory=list)
+    factors: dict[str, float] = Field(default_factory=dict)
+
+
 def stable_id(
     collector: str,
     location: str,
@@ -105,6 +115,7 @@ class Finding(_Strict):
     confidence: Confidence
     enrichment: Enrichment = Field(default_factory=Enrichment)
     score: Optional[float] = None
+    score_detail: Optional[ScoreDetail] = None
 
     @model_validator(mode="after")
     def _id_matches_contents(self) -> "Finding":

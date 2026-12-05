@@ -127,3 +127,64 @@ def test_two_repos_with_the_same_directory_name_are_rejected(tmp_path):
     )
     with pytest.raises(EngagementError, match="same directory name"):
         load_engagement(path)
+
+
+K8S = {"kubeconfig": "lab/k8s/out/readonly.kubeconfig", "context": "pqc-lab", "namespaces": ["shop"]}
+
+
+def test_kubernetes_target_loads_and_is_returned_as_a_dict(tmp_path):
+    eng = load_engagement(write(tmp_path, scope={"kubernetes": [K8S]}))
+    assert eng.targets("kubernetes") == [K8S]
+    eng.require_in_scope("kubernetes", dict(K8S))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"context": "minikube"},
+        {"namespaces": ["shop", "kube-system"]},
+        {"kubeconfig": "/home/me/.kube/config"},
+    ],
+)
+def test_a_different_cluster_context_or_namespace_set_is_out_of_scope(tmp_path, change):
+    eng = load_engagement(write(tmp_path, scope={"kubernetes": [K8S]}))
+    with pytest.raises(ScopeError):
+        eng.require_in_scope("kubernetes", {**K8S, **change})
+
+
+@pytest.mark.parametrize(
+    "entry,message",
+    [
+        ({"kubeconfig": "k", "context": "c"}, "namespaces"),
+        ({"kubeconfig": "k", "context": "c", "namespaces": []}, "namespaces"),
+        ({"context": "c", "namespaces": ["a"]}, "kubeconfig"),
+        ({"kubeconfig": "k", "context": "", "namespaces": ["a"]}, "context"),
+        ({"kubeconfig": "k", "context": "c", "namespaces": ["a"], "all_namespaces": True}, "all_namespaces"),
+    ],
+)
+def test_invalid_kubernetes_target_is_rejected(tmp_path, entry, message):
+    with pytest.raises(EngagementError, match=message):
+        load_engagement(write(tmp_path, scope={"kubernetes": [entry]}))
+
+
+def test_declared_exposure_uses_the_longest_matching_prefix(tmp_path):
+    eng = load_engagement(
+        write(
+            tmp_path,
+            exposure={
+                "tls": "internal",
+                "tls/localhost:8443": "internet",
+            },
+        )
+    )
+    assert eng.declared_exposure("tls/localhost:8443/key-exchange") == "internet"
+    assert eng.declared_exposure("tls/localhost:8443") == "internet"
+    assert eng.declared_exposure("tls/localhost:84430/key-exchange") == "internal"
+    assert eng.declared_exposure("tls/other:1/cert/0") == "internal"
+    assert eng.declared_exposure("ldap/localhost:1636/cert/0") is None
+
+
+def test_exposure_defaults_to_empty_and_rejects_unknown_values(tmp_path):
+    assert load_engagement(write(tmp_path)).exposure == {}
+    with pytest.raises(EngagementError, match="exposure"):
+        load_engagement(write(tmp_path, exposure={"tls/a:1": "public"}))

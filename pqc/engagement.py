@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Optional
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -19,12 +19,22 @@ class ScopeError(Exception):
     pass
 
 
+class KubernetesTarget(BaseModel):
+    """One cluster, reached with one named context, limited to named namespaces."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kubeconfig: str = Field(min_length=1)
+    context: str = Field(min_length=1)
+    namespaces: list[str] = Field(min_length=1)
+
+
 class Scope(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     repos: list[str] = Field(default_factory=list)
     tls: list[str] = Field(default_factory=list)
-    kubernetes: list[dict] = Field(default_factory=list)
+    kubernetes: list[KubernetesTarget] = Field(default_factory=list)
     ldap: list[str] = Field(default_factory=list)
 
     @field_validator("tls", "ldap")
@@ -64,9 +74,11 @@ class Engagement(BaseModel):
     model_mode: Literal["on", "off"]
     scope: Scope
     collectors: list[str] = Field(min_length=1)
+    exposure: dict[str, Literal["internet", "internal"]] = Field(default_factory=dict)
 
     def targets(self, kind: str) -> list:
-        return list(getattr(self.scope, kind, []))
+        values = getattr(self.scope, kind, [])
+        return [v.model_dump() if isinstance(v, BaseModel) else v for v in values]
 
     def require_in_scope(self, kind: str, target) -> None:
         allowed = self.targets(kind)
@@ -86,6 +98,17 @@ class Engagement(BaseModel):
         return any(
             resolved.is_relative_to(Path(repo).resolve()) for repo in self.scope.repos
         )
+
+    def declared_exposure(self, location: str) -> Optional[str]:
+        """Exposure the engagement file declares for a location, longest prefix first."""
+        best: Optional[str] = None
+        for prefix in self.exposure:
+            stem = prefix.rstrip("/")
+            if (location == stem or location.startswith(stem + "/")) and (
+                best is None or len(stem) > len(best.rstrip("/"))
+            ):
+                best = prefix
+        return self.exposure[best] if best is not None else None
 
 
 def load_engagement(path: Path) -> Engagement:

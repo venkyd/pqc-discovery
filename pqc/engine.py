@@ -138,6 +138,10 @@ def run(
                     log.error("%s emitted duplicate id %s", name, finding.id)
                     continue
                 seen.add(finding.id)
+                declared = engagement.declared_exposure(finding.asset.location)
+                if declared and finding.enrichment.exposure == "unknown":
+                    finding.enrichment.exposure = declared
+                    finding.enrichment.sources.append("engagement.yaml exposure")
                 result.findings.append(finding)
                 surface.findings += 1
 

@@ -229,3 +229,33 @@ def test_library_id_does_not_change_when_the_version_does(engagement, policy, fa
     base.unregister("fake")
     fake(make=lambda t: [library_draft(t, "3.5.0")])
     assert [f.id for f in run(engagement, policy, now=NOW).findings] == before
+
+
+def exposed_engagement(exposure):
+    return Engagement.model_validate(
+        {
+            "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
+            "scope": {"tls": ["a:1", "b:2"]}, "collectors": ["fake"], "exposure": exposure,
+        }
+    )
+
+
+def test_declared_exposure_is_applied(policy, fake):
+    fake()
+    result = run(exposed_engagement({"tls/a:1": "internet"}), policy, now=NOW)
+    by_name = {f.asset.name: f.enrichment for f in result.findings}
+    assert by_name["a:1"].exposure == "internet"
+    assert by_name["a:1"].sources == ["engagement.yaml exposure"]
+    assert by_name["b:2"].exposure == "unknown"
+    assert by_name["b:2"].sources == []
+
+
+def test_exposure_set_by_a_collector_is_not_overridden(policy, fake):
+    fake(
+        make=lambda t: [
+            draft(t, enrichment={"exposure": "internal", "sources": ["collector"]})
+        ]
+    )
+    result = run(exposed_engagement({"tls": "internet"}), policy, now=NOW)
+    assert {f.enrichment.exposure for f in result.findings} == {"internal"}
+    assert all(f.enrichment.sources == ["collector"] for f in result.findings)

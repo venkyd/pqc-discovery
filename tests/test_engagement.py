@@ -195,3 +195,13 @@ def test_repo_roots_maps_directory_names_to_resolved_paths(tmp_path):
     eng = load_engagement(write(tmp_path, scope={"repos": [str(tmp_path / "payments")]}))
     assert eng.repo_roots() == {"payments": (tmp_path / "payments").resolve()}
     assert load_engagement(write(tmp_path, scope={"tls": ["a:1"]})).repo_roots() == {}
+
+
+def test_model_settings_have_defaults_and_are_validated(tmp_path):
+    eng = load_engagement(write(tmp_path))
+    assert (eng.model, eng.model_budget_usd) == ("claude-sonnet-5-5", 2.0)
+    eng = load_engagement(write(tmp_path, model="claude-haiku-5-5", model_budget_usd=0.5))
+    assert (eng.model, eng.model_budget_usd) == ("claude-haiku-5-5", 0.5)
+    for bad in ({"model_budget_usd": 0}, {"model_budget_usd": -1}, {"model": ""}):
+        with pytest.raises(EngagementError):
+            load_engagement(write(tmp_path, **bad))

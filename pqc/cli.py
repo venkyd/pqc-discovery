@@ -10,6 +10,8 @@ from typing import Optional
 
 import pqc.collectors  # noqa: F401  (registers built-in collectors)
 from pqc import graph
+from pqc.agents import AgentLog, Runner, SdkRunner
+from pqc.assess import assess
 from pqc.cbom import build_cbom
 from pqc.collectors.base import UnknownCollector, get
 from pqc.engagement import EngagementError, load_engagement
@@ -17,16 +19,28 @@ from pqc.engine import run, write_outputs
 from pqc.evaluate import evaluate, load_ground_truth
 from pqc.finding import Finding
 from pqc.policy import PolicyError, load_policy
+from pqc.report import build_report, draft_issues
 
 
 def _out_dir(engagement_path: str) -> Path:
     return Path(engagement_path).parent / "out"
 
 
+def make_runner(engagement, out_dir: Path, no_model: bool) -> Optional[Runner]:
+    """The model runner for this run, or None when the model is not to be used."""
+    log_path = Path(out_dir) / "agent_log.jsonl"
+    if no_model or engagement.model_mode == "off":
+        log_path.unlink(missing_ok=True)
+        return None
+    return SdkRunner(engagement.model, engagement.model_budget_usd, AgentLog(log_path))
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     try:
         engagement = load_engagement(Path(args.engagement))
         policy = load_policy(engagement.policy_profile)
+        if policy.scoring is None:
+            raise PolicyError(f"policy profile {policy.profile!r} has no scoring section")
         for name in engagement.collectors:
             get(name)
         result = run(engagement, policy, only=args.only)
@@ -35,11 +49,26 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 2
 
     out_dir = _out_dir(args.engagement)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    assessment = assess(
+        result.findings, engagement, policy, make_runner(engagement, out_dir, args.no_model)
+    )
+    result.findings = assessment.findings
     write_outputs(result, out_dir)
     (out_dir / "cbom.json").write_text(
         json.dumps(build_cbom(result.findings, result.run_id), indent=2) + "\n"
     )
     graph.build(result.findings, out_dir / "graph.db")
+    (out_dir / "report.md").write_text(
+        build_report(engagement, result.run_id, result.surfaces, assessment.findings,
+                     assessment.notes, assessment.narrative)
+    )
+    issues_dir = out_dir / "issues"
+    issues_dir.mkdir(exist_ok=True)
+    for stale in issues_dir.glob("*.md"):
+        stale.unlink()
+    for name, text in draft_issues(assessment.findings, assessment.narrative).items():
+        (issues_dir / name).write_text(text)
 
     for surface in result.surfaces:
         line = f"{surface.collector:8} {surface.target:40} {surface.status}"
@@ -52,7 +81,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(line)
         for note in surface.notes:
             print(f"         note: {note}")
-    print(f"{len(result.findings)} findings written to {out_dir}")
+    for note in assessment.notes:
+        print(f"note: {note}")
+    print(f"{len(result.findings)} findings written to {out_dir}; report: {out_dir / 'report.md'}")
     return 0 if result.ok else 1
 
 
@@ -119,6 +150,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("engagement", help="path to engagement.yaml")
     run_parser.add_argument(
         "--only", action="append", help="run only this collector (repeatable)"
+    )
+    run_parser.add_argument(
+        "--no-model", action="store_true",
+        help="skip the model steps for this run, whatever the engagement file says",
     )
     run_parser.set_defaults(func=_cmd_run)
 

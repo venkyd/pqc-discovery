@@ -75,6 +75,8 @@ class Engagement(BaseModel):
     scope: Scope
     collectors: list[str] = Field(min_length=1)
     exposure: dict[str, Literal["internet", "internal"]] = Field(default_factory=dict)
+    model: str = Field(default="claude-sonnet-5-5", min_length=1)
+    model_budget_usd: float = Field(default=2.0, gt=0)
 
     def targets(self, kind: str) -> list:
         values = getattr(self.scope, kind, [])

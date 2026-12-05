@@ -202,3 +202,81 @@ def test_graph_errors_exit_2(tmp_path, fake, capsys, args, message):
 def test_graph_without_a_prior_run_exits_2(tmp_path, capsys):
     assert main(["graph", str(write_engagement(tmp_path)), "owners-by-risk"]) == 2
     assert "pqc run" in capsys.readouterr().err
+
+
+def test_run_scores_and_writes_a_report_and_issue_drafts(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    out = tmp_path / "out"
+    findings = json.loads((out / "findings.json").read_text())
+    assert [f["score"] for f in findings] == [60.0, 60.0]
+    assert findings[0]["score_detail"]["effort"] == "high"
+    report = (out / "report.md").read_text()
+    assert "## Ranked backlog" in report and "model mode is off" in report
+    assert len(list((out / "issues").glob("*.md"))) == 2
+    assert not (out / "agent_log.jsonl").exists()
+    printed = capsys.readouterr().out
+    assert "note: model mode is off" in printed
+    assert "report.md" in printed
+
+
+def narrator(call):
+    assert call.skill == "pqc-report"
+    first = call.prompt.split('"id": "')[1].split('"')[0]
+    return {"summary": [f"Start with [{first}]."], "items": []}
+
+
+def test_run_with_a_model_adds_the_narrative(tmp_path, fake, capsys, monkeypatch):
+    fake()
+    monkeypatch.setattr("pqc.cli.make_runner", lambda engagement, out_dir, no_model: narrator)
+    assert main(["run", str(write_engagement(tmp_path, model_mode="on"))]) == 0
+    report = (tmp_path / "out" / "report.md").read_text()
+    assert "Start with [fake:" in report
+    assert "model mode is off" not in report
+
+
+def test_a_failing_model_step_does_not_fail_the_run(tmp_path, fake, capsys, monkeypatch):
+    from pqc.agents import AgentError
+
+    def broken(call):
+        raise AgentError("pqc-report (report): the agent runtime is not installed")
+
+    fake()
+    monkeypatch.setattr("pqc.cli.make_runner", lambda engagement, out_dir, no_model: broken)
+    assert main(["run", str(write_engagement(tmp_path, model_mode="on"))]) == 0
+    assert "## Ranked backlog" in (tmp_path / "out" / "report.md").read_text()
+    assert "note: the report has no narrative" in capsys.readouterr().out
+
+
+def test_stale_issue_drafts_and_logs_are_removed(tmp_path, fake):
+    fake()
+    path = write_engagement(tmp_path)
+    issues = tmp_path / "out" / "issues"
+    issues.mkdir(parents=True)
+    (issues / "09-old.md").write_text("old")
+    (tmp_path / "out" / "agent_log.jsonl").write_text("{}\n")
+    assert main(["run", str(path)]) == 0
+    assert not (issues / "09-old.md").exists()
+    assert not (tmp_path / "out" / "agent_log.jsonl").exists()
+
+
+def test_make_runner_respects_model_mode_and_the_flag(tmp_path):
+    from pqc.agents import SdkRunner
+    from pqc.cli import make_runner
+    from pqc.engagement import load_engagement
+
+    off = load_engagement(write_engagement(tmp_path))
+    on = load_engagement(write_engagement(tmp_path, model_mode="on", model_budget_usd=0.5))
+    assert make_runner(off, tmp_path / "out", False) is None
+    assert make_runner(on, tmp_path / "out", True) is None
+    runner = make_runner(on, tmp_path / "out", False)
+    assert isinstance(runner, SdkRunner)
+    assert (runner.model, runner.budget_usd) == ("claude-sonnet-5-5", 0.5)
+    assert (tmp_path / "out" / "agent_log.jsonl").read_text() == ""
+
+
+def test_no_model_flag_is_accepted(tmp_path, fake, capsys):
+    fake()
+    assert main(["run", str(write_engagement(tmp_path, model_mode="on")), "--no-model"]) == 0
+    assert "note: model mode is off" in capsys.readouterr().out

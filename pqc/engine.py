@@ -115,14 +115,17 @@ def run(
             notes = _Notes()
             collector_log = logging.getLogger("pqc.collector")
             collector_log.addHandler(notes)
+            drafts: list[dict] = []
             try:
                 engagement.require_in_scope(collector.scope_kind, target)
-                drafts = list(collector.collect([target], engagement))
+                # Consumed one at a time so that what was gathered before a
+                # failure is kept; the surface is still reported as failed.
+                for draft in collector.collect([target], engagement):
+                    drafts.append(draft)
             except Exception as exc:  # one target failing must not stop the run
                 surface.status = "failed"
                 surface.error = f"{type(exc).__name__}: {exc}"
                 log.error("%s failed on %s: %s", name, target, surface.error)
-                continue
             finally:
                 collector_log.removeHandler(notes)
                 surface.notes = notes.messages

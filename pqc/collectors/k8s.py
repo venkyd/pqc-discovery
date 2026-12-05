@@ -135,6 +135,20 @@ def link_ingresses(drafts: list[dict], context: str, namespace: str, ingresses: 
                     )
 
 
+def link_certificates(drafts: list[dict], context: str, namespace: str, certificates: dict) -> None:
+    """Record that the certificates in a secret were issued from a cert-manager
+    Certificate, so they depend on it and, through it, on its issuer and CA."""
+    for item in _items(certificates):
+        secret = (item.get("spec") or {}).get("secretName")
+        if not secret:
+            continue
+        prefix = f"k8s/{context}/ns/{namespace}/secret/{secret}/cert/"
+        config = f"k8s/{context}/ns/{namespace}/certificate/{item['metadata']['name']}"
+        for draft in drafts:
+            if draft["asset"]["location"].startswith(prefix):
+                draft.setdefault("relations", []).append({"type": "depends_on", "target": config})
+
+
 def _issuer_location(context: str, namespace: Optional[str], name: str) -> str:
     if namespace is None:
         return f"k8s/{context}/clusterissuer/{name}"
@@ -158,11 +172,6 @@ def certificate_config_drafts(context: str, namespace: str, certificates: dict) 
             relations.append(
                 {"type": "depends_on",
                  "target": _issuer_location(context, issuer_namespace, issuer["name"])}
-            )
-        if spec.get("secretName"):
-            relations.append(
-                {"type": "uses",
-                 "target": f"k8s/{context}/ns/{namespace}/secret/{spec['secretName']}/cert/0"}
             )
         evidence = f"cert-manager Certificate {namespace}/{name} requests {algorithm}"
         if key_size:
@@ -323,11 +332,15 @@ def library_drafts(image: str, sbom: dict, pod_locations: list[str]) -> list[dic
 
 
 def run_syft(image: str) -> dict:
+    # Always pull from the registry. A bare reference lets Syft read a local
+    # directory, file or archive ("dir:/"), or a same-named local image, and an
+    # image reference comes from the cluster, not from the engagement file.
+    source = f"registry:{image}"
     syft, docker = shutil.which("syft"), shutil.which("docker")
     if syft:
-        argv = [syft, image, "-q", "-o", "syft-json"]
+        argv = [syft, source, "-q", "-o", "syft-json"]
     elif docker:
-        argv = [docker, "run", "--rm", SYFT_IMAGE, image, "-q", "-o", "syft-json"]
+        argv = [docker, "run", "--rm", SYFT_IMAGE, source, "-q", "-o", "syft-json"]
     else:
         raise CollectorError("neither syft nor docker found; images cannot be examined")
     try:
@@ -343,14 +356,33 @@ def run_syft(image: str) -> dict:
         raise CollectorError(f"syft did not return JSON: {exc}") from exc
 
 
-def _cert_manager(target: dict, resource: str, namespace: Optional[str]) -> dict:
-    """cert-manager objects, or nothing when cert-manager is not installed."""
-    try:
-        return _json(kubectl(target, ["get", resource, "-o", "json"], namespace))
-    except KubectlError as exc:
-        if "doesn't have a resource type" in str(exc):
-            return {}
-        raise
+class _Reader:
+    """kubectl reads for one cluster. A resource that cannot be read is noted
+    and skipped, so one missing permission does not cost every other finding."""
+
+    def __init__(self, target: dict) -> None:
+        self.target = target
+        self.succeeded = 0
+        self.failures: list[str] = []
+
+    def get(self, args: list[str], namespace: Optional[str], what: str,
+            absent_ok: bool = False) -> Optional[str]:
+        try:
+            out = kubectl(self.target, args, namespace)
+        except KubectlError as exc:
+            if absent_ok and "doesn't have a resource type" in str(exc):
+                self.succeeded += 1  # the server answered: cert-manager is not installed
+                return None
+            self.failures.append(str(exc))
+            log.warning("%s could not be read: %s", what, exc)
+            return None
+        self.succeeded += 1
+        return out
+
+    def json(self, args: list[str], namespace: Optional[str], what: str,
+             absent_ok: bool = False) -> dict:
+        out = self.get(args, namespace, what, absent_ok)
+        return _json(out) if out is not None else {}
 
 
 class K8sCollector:
@@ -361,45 +393,56 @@ class K8sCollector:
         for target in targets:
             engagement.require_in_scope("kubernetes", target)
             context = target["context"]
+            reader = _Reader(target)
             cert_drafts: list[dict] = []
             config_drafts: list[dict] = []
             issuers: list[tuple[Optional[str], dict]] = []
             images: dict[str, list[str]] = {}
 
             for namespace in target["namespaces"]:
-                secrets = secret_drafts(
-                    context,
-                    namespace,
-                    kubectl(
-                        target,
-                        ["get", "secrets", "--field-selector=type=kubernetes.io/tls",
-                         "-o", f"jsonpath={SECRET_JSONPATH}"],
-                        namespace,
-                    ),
+                listed = reader.get(
+                    ["get", "secrets", "--field-selector=type=kubernetes.io/tls",
+                     "-o", f"jsonpath={SECRET_JSONPATH}"],
+                    namespace, f"namespace {namespace}",
                 )
+                if listed is None:
+                    continue  # nothing else in this namespace is attempted
+                where = f"in namespace {namespace}"
+                secrets = secret_drafts(context, namespace, listed)
                 link_ingresses(
                     secrets, context, namespace,
-                    _json(kubectl(target, ["get", "ingresses.networking.k8s.io", "-o", "json"], namespace)),
+                    reader.json(["get", "ingresses.networking.k8s.io", "-o", "json"],
+                                namespace, f"ingresses {where}"),
                 )
+                certificates = reader.json(
+                    ["get", "certificates.cert-manager.io", "-o", "json"],
+                    namespace, f"cert-manager certificates {where}", absent_ok=True,
+                )
+                link_certificates(secrets, context, namespace, certificates)
                 cert_drafts += secrets
-                config_drafts += certificate_config_drafts(
-                    context, namespace,
-                    _cert_manager(target, "certificates.cert-manager.io", namespace),
-                )
-                issuers.append((namespace, _cert_manager(target, "issuers.cert-manager.io", namespace)))
-                pods = _json(kubectl(target, ["get", "pods", "-o", "json"], namespace))
+                config_drafts += certificate_config_drafts(context, namespace, certificates)
+                issuers.append((namespace, reader.json(
+                    ["get", "issuers.cert-manager.io", "-o", "json"],
+                    namespace, f"cert-manager issuers {where}", absent_ok=True,
+                )))
+                pods = reader.json(["get", "pods", "-o", "json"], namespace, f"pods {where}")
                 for image, locations in pod_images(context, namespace, pods).items():
                     images.setdefault(image, []).extend(locations)
-            issuers.append((None, _cert_manager(target, "clusterissuers.cert-manager.io", None)))
+            issuers.append((None, reader.json(
+                ["get", "clusterissuers.cert-manager.io", "-o", "json"],
+                None, "cert-manager cluster issuers", absent_ok=True,
+            )))
+            jwks = reader.json(["get", "--raw", "/openid/v1/jwks"], None,
+                               "the service-account signing key")
+            if reader.succeeded == 0 and reader.failures:
+                raise CollectorError(reader.failures[0])
 
             certs_by_location = {d["asset"]["location"]: d for d in cert_drafts}
             yield from cert_drafts
             yield from config_drafts
             for namespace, items in issuers:
                 yield from issuer_drafts(context, namespace, items, certs_by_location)
-            yield from jwks_drafts(
-                context, _json(kubectl(target, ["get", "--raw", "/openid/v1/jwks"]))
-            )
+            yield from jwks_drafts(context, jwks)
 
             for image, locations in sorted(images.items()):
                 if not _IMAGE_REFERENCE.fullmatch(image):
@@ -409,6 +452,9 @@ class K8sCollector:
                     sbom = run_syft(image)
                 except CollectorError as exc:
                     log.warning("image %s was not examined: %s", image, exc)
+                    continue
+                if not isinstance(sbom, dict):
+                    log.warning("image %s was not examined: the SBOM was not a JSON object", image)
                     continue
                 yield from library_drafts(image, sbom, locations)
 

@@ -92,7 +92,6 @@ def test_certificate_config_with_explicit_key():
     assert draft["confidence"] == "high"
     assert draft["relations"] == [
         {"type": "depends_on", "target": "k8s/pqc-lab/clusterissuer/lab-ca"},
-        {"type": "uses", "target": "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0"},
     ]
 
 
@@ -393,7 +392,8 @@ def test_collector_reports_every_kind_of_finding(monkeypatch, target):
     by_loc = {d["asset"]["location"]: d for d in drafts}
     assert by_loc["k8s/pqc-lab/clusterissuer/lab-ca"]["crypto"]["algorithm"] == "RSA"
     assert by_loc["k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0"]["relations"] == [
-        {"type": "protects", "target": "k8s/pqc-lab/ns/shop/ingress/shop"}
+        {"type": "protects", "target": "k8s/pqc-lab/ns/shop/ingress/shop"},
+        {"type": "depends_on", "target": "k8s/pqc-lab/ns/shop/certificate/shop-tls"},
     ]
 
 
@@ -488,9 +488,9 @@ def test_run_syft_prefers_the_binary_and_falls_back_to_docker(monkeypatch):
     k8s.run_syft("alpine:3.14")
     monkeypatch.setattr(k8s.shutil, "which", lambda name: "/bin/docker" if name == "docker" else None)
     k8s.run_syft("alpine:3.14")
-    assert calls[0][:2] == ["/bin/syft", "alpine:3.14"]
-    assert calls[1][:4] == ["/bin/docker", "run", "--rm", k8s.SYFT_IMAGE]
-    assert "alpine:3.14" in calls[1]
+    assert calls[0][:2] == ["/bin/syft", "registry:alpine:3.14"]
+    assert calls[1][:5] == ["/bin/docker", "run", "--rm", k8s.SYFT_IMAGE, "registry:alpine:3.14"]
+    assert "alpine:3.14" not in calls[0] and "alpine:3.14" not in calls[1]
     monkeypatch.setattr(k8s.shutil, "which", lambda name: None)
     with pytest.raises(CollectorError, match="syft"):
         k8s.run_syft("alpine:3.14")
@@ -518,3 +518,73 @@ def test_lab_cluster():
         "image/alpine:3.14/library/libssl1.1": ("OpenSSL", None),
     }
     assert "PRIVATE KEY" not in repr(drafts)
+
+
+# ---- review fixes
+
+def test_an_issued_certificate_depends_on_its_certificate_object():
+    drafts = k8s.secret_drafts(
+        CTX, "shop", secret_line("shop-tls", make_cert_pem()) + secret_line("other", make_cert_pem())
+    )
+    k8s.link_certificates(drafts, CTX, "shop", {"items": [certificate(), {"metadata": {"name": "bare"}, "spec": {}}]})
+    by_loc = {d["asset"]["location"]: d for d in drafts}
+    assert by_loc["k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0"]["relations"] == [
+        {"type": "depends_on", "target": "k8s/pqc-lab/ns/shop/certificate/shop-tls"}
+    ]
+    assert "relations" not in by_loc["k8s/pqc-lab/ns/shop/secret/other/cert/0"]
+
+
+def failing(cluster, should_fail, message):
+    def answer(tgt, args, namespace=None):
+        if should_fail(args, namespace):
+            raise k8s.KubectlError(message)
+        return cluster(tgt, args, namespace)
+
+    return answer
+
+
+def test_a_forbidden_signing_key_endpoint_keeps_everything_else(monkeypatch, target, caplog):
+    cluster = failing(
+        FakeCluster(), lambda args, ns: args[:2] == ["get", "--raw"],
+        'Error from server (Forbidden): cannot get path "/openid/v1/jwks"',
+    )
+    with caplog.at_level("WARNING", logger="pqc.collector"):
+        drafts = collect(monkeypatch, target, cluster)
+    locations = {d["asset"]["location"] for d in drafts}
+    assert "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0" in locations
+    assert "k8s/pqc-lab/clusterissuer/lab-ca" in locations
+    assert "image/alpine:3.14/library/libcrypto1.1" in locations
+    assert not any("service-account-issuer" in loc for loc in locations)
+    assert "signing key" in caplog.text and "Forbidden" in caplog.text
+
+
+def test_one_forbidden_namespace_keeps_the_others(monkeypatch, target, caplog):
+    cluster = failing(
+        FakeCluster(), lambda args, ns: ns == "cert-manager",
+        "Error from server (Forbidden): secrets is forbidden in the namespace cert-manager",
+    )
+    with caplog.at_level("WARNING", logger="pqc.collector"):
+        drafts = collect(monkeypatch, target, cluster)
+    locations = {d["asset"]["location"] for d in drafts}
+    assert "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0" in locations
+    assert "k8s/pqc-lab/service-account-issuer/key/0" in locations
+    assert not any("/ns/cert-manager/" in loc for loc in locations)
+    assert "cert-manager" in caplog.text and "Forbidden" in caplog.text
+
+
+def test_cert_manager_objects_that_are_forbidden_are_noted_not_fatal(monkeypatch, target, caplog):
+    cluster = failing(
+        FakeCluster(), lambda args, ns: args[1].endswith("cert-manager.io"),
+        "Error from server (Forbidden): certificates.cert-manager.io is forbidden",
+    )
+    with caplog.at_level("WARNING", logger="pqc.collector"):
+        drafts = collect(monkeypatch, target, cluster)
+    assert "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0" in {d["asset"]["location"] for d in drafts}
+    assert "Forbidden" in caplog.text
+
+
+def test_a_non_object_sbom_is_a_note_for_that_image(monkeypatch, target, caplog):
+    with caplog.at_level("WARNING", logger="pqc.collector"):
+        drafts = collect(monkeypatch, target, FakeCluster(), syft=lambda image: ["not", "an", "object"])
+    assert len(drafts) == 5
+    assert "alpine:3.14" in caplog.text

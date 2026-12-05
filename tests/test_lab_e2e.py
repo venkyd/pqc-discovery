@@ -70,15 +70,15 @@ def test_the_client_repo_depends_on_the_directory_certificate(lab_graph):
 
 
 def test_what_depends_on_the_cluster_issuer_and_its_ca(lab_graph):
-    assert locations(lab_graph, "depends-on", "k8s/pqc-lab/clusterissuer/lab-ca") == [
-        "k8s/pqc-lab/ns/shop/certificate/shop-tls"
+    chain = [
+        "k8s/pqc-lab/ns/shop/certificate/shop-tls",
+        "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0",
+        "k8s/pqc-lab/ns/shop/ingress/shop",
     ]
+    assert locations(lab_graph, "depends-on", "k8s/pqc-lab/clusterissuer/lab-ca") == chain
     assert locations(
         lab_graph, "depends-on", "k8s/pqc-lab/ns/cert-manager/secret/lab-ca-keypair/cert/0"
-    ) == [
-        "k8s/pqc-lab/clusterissuer/lab-ca",
-        "k8s/pqc-lab/ns/shop/certificate/shop-tls",
-    ]
+    ) == ["k8s/pqc-lab/clusterissuer/lab-ca", *chain]
 
 
 def test_what_depends_on_the_old_library(lab_graph):

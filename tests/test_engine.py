@@ -259,3 +259,19 @@ def test_exposure_set_by_a_collector_is_not_overridden(policy, fake):
     result = run(exposed_engagement({"tls": "internet"}), policy, now=NOW)
     assert {f.enrichment.exposure for f in result.findings} == {"internal"}
     assert all(f.enrichment.sources == ["collector"] for f in result.findings)
+
+
+def test_findings_gathered_before_a_collector_fails_are_kept(engagement, policy, fake):
+    def partial(target):
+        yield draft(target)
+        if target == "a:1":
+            raise RuntimeError("forbidden half way through")
+
+    fake(make=partial)
+    result = run(engagement, policy, now=NOW)
+    by_target = {s.target: s for s in result.surfaces}
+    assert by_target["a:1"].status == "failed"
+    assert "forbidden half way through" in by_target["a:1"].error
+    assert by_target["a:1"].findings == 1
+    assert sorted(f.asset.name for f in result.findings) == ["a:1", "b:2"]
+    assert not result.ok

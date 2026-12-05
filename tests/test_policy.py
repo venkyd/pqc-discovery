@@ -84,3 +84,16 @@ def test_library_rule_with_unparseable_version_is_rejected(tmp_path):
     )
     with pytest.raises(PolicyError, match="pqc_since"):
         load_policy("bad", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "version,risk",
+    [
+        ("1:3.5.1-3.el10", "pqc_ready"),
+        ("1:3.0.7-27.el9", "no_pqc_support"),
+        ("2:1.1.1k-12.el8", "no_pqc_support"),
+        ("0:3.5", "pqc_ready"),
+    ],
+)
+def test_an_rpm_epoch_is_not_mistaken_for_the_version(nist, version, risk):
+    assert nist.classify_library("OpenSSL", version)[0] == risk

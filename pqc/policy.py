@@ -34,13 +34,14 @@ class PolicyRule(BaseModel):
         return True
 
 
-_VERSION = re.compile(r"\d+(?:\.\d+)*")
+_VERSION = re.compile(r"(?:\d+:)?(\d+(?:\.\d+)*)")  # an RPM epoch ("1:") is not the version
 
 
 def parse_version(text: str) -> Optional[tuple[int, ...]]:
-    """Leading dotted number of a version string: '1.1.1t-r2' -> (1, 1, 1)."""
+    """Leading dotted number of a version string: '1.1.1t-r2' -> (1, 1, 1),
+    '1:3.5.1-3.el10' -> (3, 5, 1)."""
     match = _VERSION.match(text.strip())
-    return tuple(int(part) for part in match.group(0).split(".")) if match else None
+    return tuple(int(part) for part in match.group(1).split(".")) if match else None
 
 
 class LibraryRule(BaseModel):

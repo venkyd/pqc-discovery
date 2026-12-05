@@ -156,3 +156,49 @@ def test_surface_notes_are_printed(tmp_path, capsys):
     finally:
         base.unregister("fake")
     assert "note: 2 source files not scanned" in capsys.readouterr().out
+
+
+def test_run_writes_a_graph_and_graph_lists_queries(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    assert (tmp_path / "out" / "graph.db").is_file()
+    capsys.readouterr()
+    assert main(["graph", str(path)]) == 0
+    out = capsys.readouterr().out
+    for name in ["internet-classical-kex", "long-lived-classical-certs", "depends-on", "owners-by-risk"]:
+        assert name in out
+
+
+def test_graph_runs_a_query(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path, exposure={"tls": "internet"})
+    assert main(["run", str(path)]) == 0
+    capsys.readouterr()
+    assert main(["graph", str(path), "owners-by-risk"]) == 0
+    out = capsys.readouterr().out
+    assert "owner\tfindings_at_risk" in out
+    assert "unknown\t2" in out
+    assert main(["graph", str(path), "internet-classical-kex"]) == 0
+    assert "(no rows)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "args,message",
+    [
+        (["nope"], "unknown query"),
+        (["depends-on"], "--asset"),
+    ],
+)
+def test_graph_errors_exit_2(tmp_path, fake, capsys, args, message):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    capsys.readouterr()
+    assert main(["graph", str(path), *args]) == 2
+    assert message in capsys.readouterr().err
+
+
+def test_graph_without_a_prior_run_exits_2(tmp_path, capsys):
+    assert main(["graph", str(write_engagement(tmp_path)), "owners-by-risk"]) == 2
+    assert "pqc run" in capsys.readouterr().err

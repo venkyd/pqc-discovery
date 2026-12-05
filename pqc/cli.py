@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 import pqc.collectors  # noqa: F401  (registers built-in collectors)
+from pqc import graph
 from pqc.cbom import build_cbom
 from pqc.collectors.base import UnknownCollector, get
 from pqc.engagement import EngagementError, load_engagement
@@ -38,6 +39,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     (out_dir / "cbom.json").write_text(
         json.dumps(build_cbom(result.findings, result.run_id), indent=2) + "\n"
     )
+    graph.build(result.findings, out_dir / "graph.db")
 
     for surface in result.surfaces:
         line = f"{surface.collector:8} {surface.target:40} {surface.status}"
@@ -85,6 +87,30 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     return 0 if result.recall >= args.min_recall else 1
 
 
+def _cmd_graph(args: argparse.Namespace) -> int:
+    if not args.query:
+        for name, query in graph.QUERIES.items():
+            print(f"{name:28} {query.description}")
+        return 0
+    path = _out_dir(args.engagement) / "graph.db"
+    if not path.is_file():
+        print(
+            f"error: {path} not found; run `pqc run {args.engagement}` first", file=sys.stderr
+        )
+        return 2
+    try:
+        columns, rows = graph.run_query(path, args.query, args.asset)
+    except graph.GraphError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print("\t".join(columns))
+    for row in rows:
+        print("\t".join("" if value is None else str(value) for value in row))
+    if not rows:
+        print("(no rows)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pqc")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -101,6 +127,11 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--ground-truth", default="evals/ground_truth.yaml")
     eval_parser.add_argument("--min-recall", type=float, default=0.9)
     eval_parser.set_defaults(func=_cmd_eval)
+    graph_parser = sub.add_parser("graph", help="run a saved query over the last run's graph")
+    graph_parser.add_argument("engagement", help="path to engagement.yaml")
+    graph_parser.add_argument("query", nargs="?", help="query name; omit to list the queries")
+    graph_parser.add_argument("--asset", help="asset location, for queries that need one")
+    graph_parser.set_defaults(func=_cmd_graph)
     return parser
 
 

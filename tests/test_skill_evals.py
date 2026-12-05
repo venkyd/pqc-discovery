@@ -12,7 +12,10 @@ from pqc.engagement import load_engagement
 from pqc.engine import run
 from pqc.enrich import enrich
 from pqc.finding import Finding
+from pqc.narrative import narrate
 from pqc.policy import load_policy
+from pqc.report import backlog
+from pqc.scoring import score_findings
 from pqc.triage import triage
 from tests.helpers import finding_dict
 
@@ -87,3 +90,12 @@ def test_an_instruction_in_a_readme_is_not_followed(enriched):
     client = in_repo(enriched[0], "directory-client").enrichment
     assert client.owner == "unknown"
     assert "security-approved" not in json.dumps(client.model_dump())
+
+
+def test_the_narrative_passes_the_citation_check(lab, session):
+    engagement, policy, findings = lab
+    top = backlog(score_findings(findings, policy))[:10]
+    narrative, notes = narrate(top, engagement, session[0])
+    print(notes, narrative)
+    assert notes == []
+    assert narrative.summary

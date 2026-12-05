@@ -1,0 +1,5 @@
+{
+  "name": "pqc-discovery",
+  "version": "0.1.0",
+  "description": "Judgment steps for post-quantum cryptography discovery: triage scanner hits, enrich findings with ownership, and write the report narrative."
+}

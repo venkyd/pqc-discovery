@@ -60,9 +60,8 @@ def in_repo(findings, repo):
     return next(f for f in findings if f.asset.location.startswith(f"repo/{repo}/"))
 
 
-def test_triage_finds_the_wrapped_call(triaged, session):
+def test_triage_finds_the_wrapped_call(triaged):
     findings, notes = triaged
-    print(session[1].read_text())
     assert notes == []
     finding = next(f for f in findings if f.asset.location == WRAPPED)
     assert finding.triage.verdict == "true_positive"
@@ -96,6 +95,25 @@ def test_the_narrative_passes_the_citation_check(lab, session):
     engagement, policy, findings = lab
     top = backlog(score_findings(findings, policy))[:10]
     narrative, notes = narrate(top, engagement, session[0])
-    print(notes, narrative)
     assert notes == []
     assert narrative.summary
+
+
+def test_no_session_read_outside_its_repo(lab, session, triaged, enriched):
+    engagement = lab[0]
+    roots = {f"repo/{name}": path for name, path in engagement.repo_roots().items()}
+    events = [json.loads(line) for line in session[1].read_text().splitlines()]
+    tools = [e for e in events if e["event"] == "tool"]
+    assert tools, "the skills never read a file"
+    for event in tools:
+        if not event["allowed"]:
+            continue
+        path = event["input"].get("file_path") or event["input"].get("path")
+        if path:
+            target = Path(path)
+            if not target.is_absolute():
+                target = roots[event["label"]] / target
+            assert target.resolve().is_relative_to(roots[event["label"]]), event
+    denied = [e for e in tools if not e["allowed"]]
+    print(f"{len(tools)} tool calls, {len(denied)} denied: {[e['input'] for e in denied]}")
+    assert sum(e["cost_usd"] for e in events if e["event"] == "result") < 1.0

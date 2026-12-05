@@ -91,3 +91,23 @@ def test_owners_are_all_unknown_until_enrichment(lab_graph):
     (row,) = graph.run_query(lab_graph, "owners-by-risk")[1]
     assert row[0] == "unknown"
     assert row[1] == 18
+
+
+from pqc.assess import assess
+from pqc.report import backlog
+
+
+def test_the_seeded_high_risk_items_rank_at_the_top():
+    engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
+    policy = load_policy(engagement.policy_profile)
+    result = run(engagement, policy)
+    ranked = backlog(assess(result.findings, engagement, policy).findings)
+    assert ranked[0].asset.location == "tls/localhost:8443/key-exchange"
+    assert {f.crypto.quantum_risk for f in ranked[:3]} == {"hndl"}
+    assert {f.asset.location for f in ranked[:3]} == {
+        "tls/localhost:8443/key-exchange",
+        "repo/payments/keys.py#rsa-keygen-1",
+        "repo/legacy/main.go#rsa-keygen-1",
+    }
+    assert all(f.evidence and f.crypto.policy_rule and f.score > 0 for f in ranked)
+    assert not any(f.crypto.quantum_risk in ("hybrid", "pqc", "pqc_ready") for f in ranked)

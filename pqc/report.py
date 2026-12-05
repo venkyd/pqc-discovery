@@ -1,0 +1,175 @@
+"""The report and the issue drafts.
+
+Every table, count and ranking here is built by code from the findings. A
+narrative is optional prose that has already passed the citation check; it is
+inserted as text and never changes a number.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+from pqc.engagement import Engagement
+from pqc.finding import Finding
+from pqc.scoring import rank
+
+RISK_LABEL = {
+    "hndl": "Classical key exchange or encryption (harvest now, decrypt later)",
+    "signature": "Classical signature",
+    "no_pqc_support": "Library that cannot do PQC",
+    "weakened": "Weakened symmetric key or hash",
+    "unknown": "Could not be classified",
+    "hybrid": "Hybrid (classical with PQC)",
+    "pqc": "PQC",
+    "pqc_ready": "Library that can do PQC",
+}
+NEXT_STEP = {
+    "hndl": "Move this key establishment to a hybrid group such as X25519MLKEM768 now, "
+            "and to ML-KEM alone once both ends support it.",
+    "signature": "Plan the move of this key or certificate to ML-DSA (or SLH-DSA), and "
+                 "keep its lifetime short until then.",
+    "no_pqc_support": "Upgrade this library to a version that supports PQC. Everything "
+                      "built on it is blocked until then.",
+    "weakened": "Move to a 256-bit symmetric key or a longer hash.",
+    "unknown": "Establish which algorithm is in use, then classify it.",
+}
+
+
+@dataclass
+class Narrative:
+    summary: list[str] = field(default_factory=list)
+    items: dict[str, str] = field(default_factory=dict)  # finding id -> note
+
+
+def _cell(value: object) -> str:
+    return str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
+def _crypto(finding: Finding) -> str:
+    size = f" {finding.crypto.key_size}" if finding.crypto.key_size else ""
+    return f"{finding.crypto.algorithm}{size}"
+
+
+def is_dismissed(finding: Finding) -> bool:
+    return finding.triage is not None and finding.triage.verdict == "false_positive"
+
+
+def backlog(findings: list[Finding]) -> list[Finding]:
+    """What needs action, highest priority first."""
+    return rank([f for f in findings if f.score and not is_dismissed(f)])
+
+
+def build_report(engagement: Engagement, run_id: str, surfaces: list, findings: list[Finding],
+                 notes: list[str], narrative: Optional[Narrative] = None, top: int = 10) -> str:
+    ranked = backlog(findings)
+    shown = ranked[:top]
+    assumed = [f for f in ranked if f.score_detail.assumed]
+    ok = sum(1 for s in surfaces if s.status == "ok")
+
+    lines = [
+        f"# PQC discovery report: {engagement.name}",
+        "",
+        f"Run `{run_id}`. Policy profile `{engagement.policy_profile}`, tier `{engagement.tier}`.",
+        "",
+        "## Summary",
+        "",
+    ]
+    summary = f"{len(findings)} findings from {ok} of {len(surfaces)} surfaces. {len(ranked)} need action"
+    summary += f"; {len(assumed)} of those are ranked using assumed values." if assumed else "."
+    lines += [summary, ""]
+    if narrative and narrative.summary:
+        lines += ["_The paragraphs below were written by a model from the ranked data. "
+                  "Each cites the findings it describes._", ""]
+        for paragraph in narrative.summary:
+            lines += [paragraph, ""]
+    lines += ["| Risk | Findings |", "| --- | --- |"]
+    for risk, label in RISK_LABEL.items():
+        count = sum(1 for f in findings if f.crypto.quantum_risk == risk)
+        if count:
+            lines.append(f"| {label} | {count} |")
+    if not findings:
+        lines.append("| (no findings) | 0 |")
+
+    lines += ["", "## Coverage", "", "| Collector | Target | Status | Detail |", "| --- | --- | --- | --- |"]
+    for surface in surfaces:
+        detail = f"{surface.findings} findings" if surface.status == "ok" else surface.error
+        lines.append(f"| {_cell(surface.collector)} | {_cell(surface.target)} | "
+                     f"{surface.status} | {_cell(detail)} |")
+
+    lines += ["", "## Ranked backlog", ""]
+    if not ranked:
+        lines.append("No findings need action.")
+    else:
+        lines += [
+            "| # | Score | Effort | Risk | Asset | Cryptography | Owner | Assumed | Finding |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for position, f in enumerate(shown, 1):
+            lines.append(
+                f"| {position} | {f.score} | {f.score_detail.effort} | {f.crypto.quantum_risk} | "
+                f"`{_cell(f.asset.location)}` | {_cell(_crypto(f))} | {_cell(f.enrichment.owner)} | "
+                f"{', '.join(f.score_detail.assumed) or '-'} | `{f.id}` |"
+            )
+        if len(ranked) > len(shown):
+            lines += ["", f"{len(ranked) - len(shown)} more are in `findings.json`."]
+        noted = [f for f in shown if narrative and f.id in narrative.items]
+        if noted:
+            lines += ["", "Notes on the top items (written by a model):", ""]
+            lines += [f"- `{f.id}`: {narrative.items[f.id]}" for f in noted]
+
+    if assumed:
+        lines += [
+            "", "## Assumptions", "",
+            f"{len(assumed)} of {len(ranked)} backlog items use a policy default for an input "
+            "that is unknown (see the Assumed column). Supplying the owner, the data's shelf "
+            "life and the exposure makes the ranking firmer.",
+        ]
+
+    waiting = [f for f in findings if f.confidence == "low" and not is_dismissed(f)]
+    if waiting:
+        lines += ["", "## Needs triage", "",
+                  "The scanner could not establish the algorithm for these:", ""]
+        lines += [f"- `{_cell(f.asset.location)}` (`{f.id}`)" for f in waiting]
+
+    dismissed = [f for f in findings if is_dismissed(f)]
+    if dismissed:
+        lines += ["", "## Dismissed by triage", "",
+                  "Triage judged these to be false positives. A person should confirm before "
+                  "they are closed:", ""]
+        lines += [f"- `{_cell(f.asset.location)}` (`{f.id}`)" for f in dismissed]
+
+    if notes:
+        lines += ["", "## Notes", ""]
+        lines += [f"- {_cell(note)}" for note in notes]
+    return "\n".join(lines) + "\n"
+
+
+def draft_issues(findings: list[Finding], narrative: Optional[Narrative] = None,
+                 top: int = 5) -> dict[str, str]:
+    drafts = {}
+    for position, f in enumerate(backlog(findings)[:top], 1):
+        risk = f.crypto.quantum_risk
+        title = f"{_crypto(f)} {f.crypto.function} at {f.asset.location}".replace('"', "'")
+        lines = [
+            "---",
+            f'title: "{title}"',
+            "labels: [needs-review, pqc]",
+            f"finding: {f.id}",
+            "---",
+            "",
+            f"**Asset:** `{f.asset.location}` ({f.asset.type})",
+            f"**Cryptography:** {_crypto(f)}, {f.crypto.function}. {RISK_LABEL[risk]} "
+            f"(rule `{f.crypto.policy_rule}`).",
+            f"**Priority:** {f.score} of 100. **Effort:** {f.score_detail.effort}.",
+            f"**Owner:** {f.enrichment.owner}",
+            f"**Evidence:** {f.evidence}",
+        ]
+        if f.score_detail.assumed:
+            lines.append(f"**Assumed (unknown, policy default used):** "
+                         f"{', '.join(f.score_detail.assumed)}")
+        lines += ["", "## Suggested next step", "", NEXT_STEP.get(risk, NEXT_STEP["unknown"])]
+        if narrative and f.id in narrative.items:
+            lines += ["", "## Context (written by a model)", "", narrative.items[f.id]]
+        lines += ["", "_Drafted by pqc-discovery. Needs human review before it is assigned._"]
+        drafts[f"{position:02d}-{f.id.replace(':', '-')}.md"] = "\n".join(lines) + "\n"
+    return drafts

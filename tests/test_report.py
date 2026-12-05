@@ -1,0 +1,176 @@
+from pqc.engagement import Engagement
+from pqc.engine import SurfaceResult
+from pqc.finding import Finding
+from pqc.policy import load_policy
+from pqc.report import Narrative, backlog, build_report, draft_issues
+from pqc.scoring import score_findings
+from tests.helpers import finding_dict
+
+ENGAGEMENT = Engagement.model_validate(
+    {"name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
+     "scope": {"tls": ["a:443"]}, "collectors": ["tls"]}
+)
+SURFACES = [
+    SurfaceResult("tls", "a:443", "ok", findings=2),
+    SurfaceResult("k8s", "prod", "failed", error="KubectlError: Unauthorized"),
+]
+CERT = {"not_before": "2026-01-01", "not_after": "2036-01-01", "issuer": "CN=x", "subject": "CN=x"}
+
+
+def scored(*records):
+    return score_findings([Finding.model_validate(r) for r in records], load_policy("nist"))
+
+
+def kex(location="tls/a:443/key-exchange", **enrichment):
+    return finding_dict(
+        location=location, function="key_exchange", algorithm="X25519", key_size=None,
+        quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
+        asset_type="tls_endpoint", enrichment=enrichment or {"exposure": "internet"},
+    )
+
+
+def cert(location="tls/a:443/cert/0", **over):
+    return finding_dict(location=location, certificate=CERT, **over)
+
+
+def hybrid():
+    return finding_dict(
+        location="tls/b:443/key-exchange", function="key_exchange", algorithm="X25519MLKEM768",
+        key_size=None, quantum_risk="hybrid", policy_rule="nist/hybrid-key-establishment",
+        asset_type="tls_endpoint",
+    )
+
+
+def wrapped(verdict=None):
+    record = finding_dict(
+        collector="code", location="repo/payments/vault.py#dynamic-crypto-import-1",
+        function="unknown", algorithm="unknown", key_size=None, quantum_risk="unknown",
+        policy_rule="nist/unmatched", asset_type="source_code", confidence="low",
+    )
+    if verdict:
+        record["triage"] = {"verdict": verdict, "original_id": record["id"],
+                            "original_algorithm": "unknown"}
+    return record
+
+
+def report(findings, notes=(), narrative=None, top=10):
+    return build_report(ENGAGEMENT, "run-1", SURFACES, findings, list(notes), narrative, top)
+
+
+def test_backlog_is_ranked_and_leaves_out_what_needs_no_action():
+    findings = scored(cert(), hybrid(), kex())
+    assert [f.asset.location for f in backlog(findings)] == [
+        "tls/a:443/key-exchange", "tls/a:443/cert/0",
+    ]
+
+
+def test_the_ranked_table_is_in_rank_order_with_scores_and_ids():
+    findings = scored(cert(), kex())
+    text = report(findings)
+    first, second = backlog(findings)
+    assert "## Ranked backlog" in text
+    assert f"| 1 | 100.0 | high | hndl | `tls/a:443/key-exchange` | X25519 |" in text
+    assert f"| 2 | 60.0 | high | signature | `tls/a:443/cert/0` | RSA 2048 |" in text
+    assert text.index(first.id) < text.index(second.id)
+
+
+def test_summary_counts_and_coverage_come_from_the_run():
+    text = report(scored(cert(), kex(), hybrid()))
+    assert "# PQC discovery report: lab" in text
+    assert "3 findings from 1 of 2 surfaces. 2 need action" in text
+    assert "| k8s | prod | failed | KubectlError: Unauthorized |" in text
+    assert "| tls | a:443 | ok | 2 findings |" in text
+    assert "| Hybrid (classical with PQC) | 1 |" in text
+
+
+def test_assumed_values_are_called_out():
+    text = report(scored(kex()))
+    assert "1 of those are ranked using assumed values" in text
+    assert "shelf_life_years, changeability" in text
+    assert "## Assumptions" in text
+
+
+def test_cells_cannot_break_the_table():
+    text = report(scored(kex(owner="team|a\nb", exposure="internet")))
+    assert "team\\|a b" in text
+
+
+def test_low_confidence_hits_are_listed_for_triage():
+    text = report(scored(wrapped(), wrapped("undetermined") | {"evidence": "x"}))
+    assert "## Needs triage" in text
+    assert "`repo/payments/vault.py#dynamic-crypto-import-1`" in text
+
+
+def test_dismissed_findings_are_listed_for_confirmation_and_not_ranked():
+    findings = scored(wrapped("false_positive"), kex())
+    assert [f.asset.location for f in backlog(findings)] == ["tls/a:443/key-exchange"]
+    text = report(findings)
+    section = text[text.index("## Dismissed by triage"):]
+    assert "repo/payments/vault.py#dynamic-crypto-import-1" in section
+    assert "confirm" in section
+
+
+def test_a_run_with_nothing_to_act_on_still_renders():
+    for findings in (scored(hybrid()), []):
+        text = report(findings)
+        assert "No findings need action." in text
+        assert "## Coverage" in text
+        assert draft_issues(findings) == {}
+
+
+def test_only_the_top_items_are_tabled():
+    findings = scored(*[kex(location=f"tls/h{i}:443/key-exchange") for i in range(12)])
+    text = report(findings, top=10)
+    assert "| 10 |" in text and "| 11 |" not in text
+    assert "2 more are in `findings.json`" in text
+
+
+def test_notes_are_shown():
+    text = report(scored(kex()), notes=["model mode is off: triage and enrichment were skipped"])
+    assert "## Notes" in text
+    assert "- model mode is off: triage and enrichment were skipped" in text
+    assert "## Notes" not in report(scored(kex()))
+
+
+def test_narrative_is_inserted_and_labelled():
+    findings = scored(kex(), cert())
+    top = backlog(findings)[0]
+    narrative = Narrative(summary=[f"The exposed endpoint leads [{top.id}]."],
+                          items={top.id: "Recorded traffic can be decrypted later."})
+    text = report(findings, narrative=narrative)
+    assert "written by a model" in text
+    assert f"The exposed endpoint leads [{top.id}]." in text
+    assert f"- `{top.id}`: Recorded traffic can be decrypted later." in text
+    assert "written by a model" not in report(findings)
+
+
+def test_the_report_is_the_same_for_the_same_input():
+    findings = scored(kex(), cert(), hybrid())
+    assert report(findings) == report(findings)
+
+
+def test_issue_drafts_for_the_top_items():
+    findings = scored(cert(), kex(), hybrid())
+    first, second = backlog(findings)
+    drafts = draft_issues(findings)
+    assert list(drafts) == [f"01-{first.id.replace(':', '-')}.md",
+                            f"02-{second.id.replace(':', '-')}.md"]
+    body = drafts[f"01-{first.id.replace(':', '-')}.md"]
+    assert body.startswith("---\n")
+    assert "labels: [needs-review, pqc]" in body
+    assert f"finding: {first.id}" in body
+    assert "tls/a:443/key-exchange" in body
+    assert first.evidence in body
+    assert "hybrid group" in body
+    assert "Needs human review" in body
+    assert list(draft_issues(findings, top=1)) == [f"01-{first.id.replace(':', '-')}.md"]
+
+
+def test_an_issue_draft_carries_the_narrative_note_when_there_is_one():
+    findings = scored(kex())
+    (finding,) = backlog(findings)
+    narrative = Narrative(items={finding.id: "Recorded traffic can be decrypted later."})
+    (body,) = draft_issues(findings, narrative).values()
+    assert "Recorded traffic can be decrypted later." in body
+    (plain,) = draft_issues(findings).values()
+    assert "Recorded traffic" not in plain

@@ -10,10 +10,7 @@ import re
 import subprocess
 from typing import Iterable, Optional
 
-from cryptography import x509
-from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
-
+from pqc.certs import certificate_draft, pem_certificates
 from pqc.collectors.base import CollectorError, register
 from pqc.engagement import Engagement
 
@@ -38,9 +35,6 @@ _VERSION = re.compile(r"^OpenSSL (\d+)\.(\d+)")
 _NEW = re.compile(r"^New, (TLSv[\d.]+|SSLv3), Cipher is (\S+)", re.M)
 _GROUP = re.compile(r"^Negotiated TLS1\.3 group: (\S+)", re.M)
 _TEMP_KEY = re.compile(r"^(?:Server|Peer) Temp Key: (.+)$", re.M)
-_PEM = re.compile(
-    r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.S
-)
 
 
 def parse_version(text: str) -> Optional[tuple[int, int]]:
@@ -78,27 +72,28 @@ def find_openssl() -> str:
     )
 
 
-def probe(binary: str, target: str, timeout: int = 10) -> str:
+def probe(binary: str, target: str, timeout: int = 10, starttls: Optional[str] = None) -> str:
     host = target.rsplit(":", 1)[0]
+    argv = [
+        binary, "s_client",
+        "-connect", target,
+        "-servername", host,
+        "-groups", OFFERED_GROUPS,
+        "-showcerts",
+    ]
+    if starttls:
+        argv += ["-starttls", starttls]
     try:
-        done = subprocess.run(
-            [
-                binary, "s_client",
-                "-connect", target,
-                "-servername", host,
-                "-groups", OFFERED_GROUPS,
-                "-showcerts",
-            ],
-            input="",
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
+        done = subprocess.run(argv, input="", capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise CollectorError(f"handshake with {target} timed out after {timeout}s") from None
     except OSError as exc:
         raise CollectorError(f"could not run {binary}: {exc}") from exc
     return done.stdout + "\n" + done.stderr
+
+
+def handshake_completed(text: str) -> bool:
+    return bool(_NEW.search(text))
 
 
 def _key_exchange(text: str, protocol: str, cipher: str) -> tuple[str, str]:
@@ -119,60 +114,9 @@ def _key_exchange(text: str, protocol: str, cipher: str) -> tuple[str, str]:
     return "RSA", "medium"  # TLS 1.2 or earlier with no ephemeral key: RSA key transport
 
 
-def _public_key(cert: x509.Certificate) -> tuple[str, Optional[int]]:
-    try:
-        key = cert.public_key()
-    except (UnsupportedAlgorithm, ValueError):
-        return "unknown", None
-    if isinstance(key, rsa.RSAPublicKey):
-        return "RSA", key.key_size
-    if isinstance(key, ec.EllipticCurvePublicKey):
-        return "ECDSA", key.curve.key_size
-    if isinstance(key, ed25519.Ed25519PublicKey):
-        return "Ed25519", None
-    if isinstance(key, ed448.Ed448PublicKey):
-        return "Ed448", None
-    return "unknown", None
-
-
-def _certificate_draft(pem: str, target: str, index: int, protocol: str) -> dict:
-    location = f"tls/{target}/cert/{index}"
-    try:
-        cert = x509.load_pem_x509_certificate(pem.encode())
-    except ValueError:
-        return {
-            "asset": {
-                "type": "tls_certificate", "name": target,
-                "environment": "network", "location": location,
-            },
-            "crypto": {"function": "signature", "algorithm": "unknown", "protocol": protocol},
-            "evidence": f"certificate {index} presented by {target} could not be parsed",
-            "confidence": "low",
-        }
-    algorithm, key_size = _public_key(cert)
-    subject = cert.subject.rfc4514_string()
-    not_after = cert.not_valid_after_utc.date().isoformat()
-    return {
-        "asset": {
-            "type": "tls_certificate", "name": subject or target,
-            "environment": "network", "location": location,
-        },
-        "crypto": {
-            "function": "signature", "algorithm": algorithm,
-            "key_size": key_size, "protocol": protocol,
-        },
-        "certificate": {
-            "not_before": cert.not_valid_before_utc.date().isoformat(),
-            "not_after": not_after,
-            "issuer": cert.issuer.rfc4514_string(),
-            "subject": subject,
-        },
-        "evidence": f"certificate {index} presented by {target}, not_after {not_after}",
-        "confidence": "high" if algorithm != "unknown" else "low",
-    }
-
-
-def parse_handshake(text: str, target: str) -> list[dict]:
+def parse_handshake(
+    text: str, target: str, prefix: str = "tls", environment: str = "network"
+) -> list[dict]:
     new = _NEW.search(text)
     if not new:
         lines = [line for line in text.strip().splitlines() if line.strip()]
@@ -186,7 +130,7 @@ def parse_handshake(text: str, target: str) -> list[dict]:
         {
             "asset": {
                 "type": "tls_endpoint", "name": target,
-                "environment": "network", "location": f"tls/{target}/key-exchange",
+                "environment": environment, "location": f"{prefix}/{target}/key-exchange",
             },
             "crypto": {
                 "function": "key_exchange", "algorithm": algorithm,
@@ -196,8 +140,17 @@ def parse_handshake(text: str, target: str) -> list[dict]:
             "confidence": confidence,
         }
     ]
-    for index, pem in enumerate(_PEM.findall(text)):
-        drafts.append(_certificate_draft(pem, target, index, protocol))
+    for index, pem in enumerate(pem_certificates(text)):
+        drafts.append(
+            certificate_draft(
+                pem,
+                location=f"{prefix}/{target}/cert/{index}",
+                name=target,
+                environment=environment,
+                described_as=f"{index} presented by {target}",
+                protocol=protocol,
+            )
+        )
     return drafts
 
 

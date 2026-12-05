@@ -245,3 +245,42 @@ This TLS version forbids renegotiation.
 def test_failure_reason_names_the_first_error_not_the_last_line():
     with pytest.raises(CollectorError, match="handshake failure"):
         tls.parse_handshake(GROUP_MISMATCH, "h:1")
+
+
+def test_certificate_drafts_carry_a_fingerprint():
+    drafts = by_location(
+        tls.parse_handshake((FIXTURES / "classical.txt").read_text(), "localhost:8443")
+    )
+    fingerprint = drafts["tls/localhost:8443/cert/0"]["certificate"]["fingerprint_sha256"]
+    assert len(fingerprint) == 64 and int(fingerprint, 16) >= 0
+
+
+def test_location_prefix_and_environment_can_be_set():
+    text = (FIXTURES / "classical.txt").read_text()
+    drafts = tls.parse_handshake(text, "localhost:1636", prefix="ldap", environment="directory")
+    assert {d["asset"]["location"] for d in drafts} == {
+        "ldap/localhost:1636/key-exchange",
+        "ldap/localhost:1636/cert/0",
+    }
+    assert {d["asset"]["environment"] for d in drafts} == {"directory"}
+
+
+def test_handshake_completed():
+    assert tls.handshake_completed((FIXTURES / "hybrid.txt").read_text())
+    assert not tls.handshake_completed("New, (NONE), Cipher is (NONE)\n")
+    assert not tls.handshake_completed("connect:errno=61\n")
+
+
+def test_probe_adds_starttls_only_when_asked(monkeypatch):
+    calls = []
+
+    class Done:
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(tls.subprocess, "run", lambda argv, **k: calls.append(argv) or Done())
+    tls.probe("openssl", "localhost:1389")
+    tls.probe("openssl", "localhost:1389", starttls="ldap")
+    assert "-starttls" not in calls[0]
+    assert calls[1][calls[1].index("-starttls") + 1] == "ldap"
+    assert calls[1][calls[1].index("-connect") + 1] == "localhost:1389"

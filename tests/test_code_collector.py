@@ -6,6 +6,7 @@ import pytest
 from pqc.collectors import code
 from pqc.collectors.base import CollectorError
 from pqc.engagement import Engagement, ScopeError
+from tests.helpers import make_cert_pem
 
 
 _CAPTURE_NAMES = {"$BITS": "key_size", "$ALG": "jwt_alg"}
@@ -194,7 +195,7 @@ def test_real_semgrep_finds_every_seed_and_no_decoy():
     drafts = list(code.CodeCollector().collect(LAB_REPOS, eng))
     found = {
         d["asset"]["location"]: (
-            d["crypto"]["algorithm"], d["crypto"]["key_size"], d["confidence"]
+            d["crypto"]["algorithm"], d["crypto"].get("key_size"), d["confidence"]
         )
         for d in drafts
     }
@@ -204,6 +205,7 @@ def test_real_semgrep_finds_every_seed_and_no_decoy():
         "repo/auth/tokens.js#jwt-sign-alg-1": ("ECDSA", 256, "high"),
         "repo/auth/config.js#jwt-alg-constant-1": ("RSA", None, "medium"),
         "repo/legacy/main.go#rsa-keygen-1": ("RSA", 2048, "high"),
+        "repo/legacy/go.mod#go-toolchain": ("Go", None, "medium"),
     }
     evidence = {d["asset"]["name"]: d["evidence"] for d in drafts}
     assert evidence["keys.py"] == "repo/payments/keys.py:6: RSA key generation [key_size=2048]"
@@ -320,3 +322,98 @@ def test_files_semgrep_skips_are_reported_as_a_warning(tmp_path, caplog):
         list(code.CodeCollector().collect([str(repo)], lab_engagement([str(repo)])))
     assert "tests/t.py" in caplog.text
     assert "not scanned" in caplog.text
+
+
+FAKE_KEY = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n"
+
+
+def test_certificate_file_becomes_a_finding_with_a_fingerprint_relation(tmp_path):
+    repo = tmp_path / "client"
+    (repo / "trust").mkdir(parents=True)
+    (repo / "trust" / "directory.pem").write_text(make_cert_pem(cn="directory.lab"))
+    (draft,) = code.scan_certificate_files(str(repo))
+    assert draft["asset"]["location"] == "repo/client/trust/directory.pem#cert-0"
+    assert draft["asset"]["environment"] == "code"
+    assert draft["asset"]["name"] == "CN=directory.lab"
+    assert (draft["crypto"]["algorithm"], draft["crypto"]["key_size"]) == ("RSA", 2048)
+    fingerprint = draft["certificate"]["fingerprint_sha256"]
+    assert draft["relations"] == [{"type": "depends_on", "target": f"fingerprint:{fingerprint}"}]
+
+
+def test_a_key_in_the_same_file_is_never_read_into_a_draft(tmp_path):
+    repo = tmp_path / "client"
+    repo.mkdir()
+    (repo / "bundle.pem").write_text(FAKE_KEY + make_cert_pem() + FAKE_KEY)
+    drafts = code.scan_certificate_files(str(repo))
+    assert len(drafts) == 1
+    assert "PRIVATE KEY" not in repr(drafts)
+    assert "MIIEvQ" not in repr(drafts)
+
+
+def test_key_only_file_yields_nothing(tmp_path):
+    repo = tmp_path / "client"
+    repo.mkdir()
+    (repo / "server.pem").write_text(FAKE_KEY)
+    assert code.scan_certificate_files(str(repo)) == []
+
+
+def test_several_certificates_in_one_file_are_numbered(tmp_path):
+    repo = tmp_path / "client"
+    repo.mkdir()
+    (repo / "chain.crt").write_text(make_cert_pem(cn="leaf") + make_cert_pem("ec", cn="root"))
+    drafts = code.scan_certificate_files(str(repo))
+    assert [d["asset"]["location"] for d in drafts] == [
+        "repo/client/chain.crt#cert-0",
+        "repo/client/chain.crt#cert-1",
+    ]
+    assert [d["crypto"]["algorithm"] for d in drafts] == ["RSA", "ECDSA"]
+
+
+def test_certificate_scan_skips_git_dir_other_suffixes_symlinks_and_huge_files(tmp_path):
+    repo = tmp_path / "client"
+    (repo / ".git").mkdir(parents=True)
+    pem = make_cert_pem()
+    (repo / ".git" / "x.pem").write_text(pem)
+    (repo / "notes.txt").write_text(pem)
+    outside = tmp_path / "outside.pem"
+    outside.write_text(pem)
+    (repo / "link.pem").symlink_to(outside)
+    (repo / "huge.pem").write_text(pem + "#" * 1_100_000)
+    assert code.scan_certificate_files(str(repo)) == []
+
+
+def test_unparseable_certificate_file_is_reported_as_unknown(tmp_path):
+    repo = tmp_path / "client"
+    repo.mkdir()
+    (repo / "bad.pem").write_text(
+        "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydA==\n-----END CERTIFICATE-----\n"
+    )
+    (draft,) = code.scan_certificate_files(str(repo))
+    assert draft["crypto"]["algorithm"] == "unknown"
+    assert "relations" not in draft
+
+
+def test_go_mod_toolchain_becomes_a_library_draft(tmp_path):
+    repo = tmp_path / "legacy"
+    (repo / "tools").mkdir(parents=True)
+    (repo / "go.mod").write_text("module example.com/legacy\n\ngo 1.22\n")
+    (repo / "tools" / "go.mod").write_text("module example.com/tools\n\ngo 1.24.3\n")
+    drafts = code.scan_go_mod(str(repo))
+    assert [d["asset"]["location"] for d in drafts] == [
+        "repo/legacy/go.mod#go-toolchain",
+        "repo/legacy/tools/go.mod#go-toolchain",
+    ]
+    first = drafts[0]
+    assert first["asset"]["type"] == "library"
+    assert first["crypto"] == {"function": "library", "algorithm": "Go"}
+    assert first["library"] == {"name": "Go", "version": "1.22", "package": "go"}
+    assert first["confidence"] == "medium"
+    assert "go 1.22" in first["evidence"]
+    assert drafts[1]["library"]["version"] == "1.24.3"
+
+
+def test_go_mod_without_a_go_directive_yields_nothing(tmp_path):
+    repo = tmp_path / "legacy"
+    repo.mkdir()
+    (repo / "go.mod").write_text("module example.com/legacy\n")
+    assert code.scan_go_mod(str(repo)) == []

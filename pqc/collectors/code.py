@@ -11,6 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Iterable, Optional
 
+from pqc.certs import certificate_draft, pem_certificates
 from pqc.collectors.base import CollectorError, register
 from pqc.engagement import Engagement
 
@@ -20,6 +21,10 @@ _JWT_EC_BITS = {"256": 256, "384": 384, "512": 521}
 _CAPTURE = re.compile(r"\[(\w+)=([^\]]*)\]")
 _PLAIN_TOKEN = re.compile(r"[\w.\-]{1,40}")
 SOURCE_SUFFIXES = {".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go"}
+CERTIFICATE_SUFFIXES = {".pem", ".crt", ".cer"}
+MAX_CERTIFICATE_FILE_BYTES = 1_000_000
+SKIP_DIRECTORIES = {".git", "node_modules"}
+_GO_DIRECTIVE = re.compile(r"^go\s+(\d+\.\d+(?:\.\d+)?)\s*$", re.M)
 log = logging.getLogger("pqc.collector")
 
 
@@ -150,6 +155,92 @@ def run_semgrep(repo: str) -> dict:
         raise CollectorError(f"semgrep did not return JSON for {repo}: {exc}") from exc
 
 
+def _repo_files(repo_root: Path) -> list[Path]:
+    """Regular files in the repo, in a stable order. Symlinks are not followed."""
+    found = []
+    for directory, subdirs, files in os.walk(repo_root):
+        subdirs[:] = sorted(d for d in subdirs if d not in SKIP_DIRECTORIES)
+        for name in sorted(files):
+            path = Path(directory) / name
+            if not path.is_symlink():
+                found.append(path)
+    return found
+
+
+def _relative(repo_root: Path, path: Path) -> str:
+    return f"repo/{repo_root.name}/{path.relative_to(repo_root).as_posix()}"
+
+
+def scan_certificate_files(repo: str) -> list[dict]:
+    """Certificates checked into a repo: pinned server certificates, trust stores.
+
+    Only CERTIFICATE blocks are parsed. A private key in the same file is never
+    read into a draft.
+    """
+    repo_root = Path(repo).resolve()
+    drafts = []
+    for path in _repo_files(repo_root):
+        if path.suffix.lower() not in CERTIFICATE_SUFFIXES:
+            continue
+        try:
+            if path.stat().st_size > MAX_CERTIFICATE_FILE_BYTES:
+                continue
+            text = path.read_text(errors="replace")
+        except OSError:
+            continue
+        where = _relative(repo_root, path)
+        for index, pem in enumerate(pem_certificates(text)):
+            draft = certificate_draft(
+                pem,
+                location=f"{where}#cert-{index}",
+                name=path.name,
+                environment="code",
+                described_as=f"{index} in {where}",
+            )
+            fingerprint = draft.get("certificate", {}).get("fingerprint_sha256")
+            if fingerprint:
+                # Whatever presents this same certificate is what this file trusts.
+                draft["relations"] = [
+                    {"type": "depends_on", "target": f"fingerprint:{fingerprint}"}
+                ]
+            drafts.append(draft)
+    return drafts
+
+
+def scan_go_mod(repo: str) -> list[dict]:
+    """The Go version each module declares. Go gained PQC in its standard library
+    at a known release, so the declared version says whether PQC is available."""
+    repo_root = Path(repo).resolve()
+    drafts = []
+    for path in _repo_files(repo_root):
+        if path.name != "go.mod":
+            continue
+        try:
+            match = _GO_DIRECTIVE.search(path.read_text(errors="replace"))
+        except OSError:
+            continue
+        if not match:
+            continue
+        version = match.group(1)
+        where = _relative(repo_root, path)
+        drafts.append(
+            {
+                "asset": {
+                    "type": "library", "name": f"Go {version}",
+                    "environment": "code", "location": f"{where}#go-toolchain",
+                },
+                "crypto": {"function": "library", "algorithm": "Go"},
+                "library": {"name": "Go", "version": version, "package": "go"},
+                "evidence": (
+                    f"{where} declares go {version} "
+                    "(minimum language version; the build toolchain may be newer)"
+                ),
+                "confidence": "medium",
+            }
+        )
+    return drafts
+
+
 class CodeCollector:
     name = "code"
     scope_kind = "repos"
@@ -170,6 +261,8 @@ class CodeCollector:
                 first = str(errors[0].get("message", errors[0]))[:160]
                 log.warning("Semgrep reported %d errors; first: %s", len(errors), first)
             yield from parse_semgrep(output, str(target))
+            yield from scan_certificate_files(str(target))
+            yield from scan_go_mod(str(target))
 
 
 register(CodeCollector())

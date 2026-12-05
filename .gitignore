@@ -4,3 +4,4 @@ __pycache__/
 engagements/*/out/
 *.pem
 *.key
+lab/k8s/out/

@@ -10,12 +10,16 @@ dependencies = [
   "semgrep>=1.90",
 ]
 
+[project.optional-dependencies]
+agents = ["claude-agent-sdk>=0.2.190"]
+
 [project.scripts]
 pqc = "pqc.cli:main"
 
 [dependency-groups]
 dev = [
   "pytest>=8",
+  "claude-agent-sdk>=0.2.190",
   "cyclonedx-python-lib[json-validation]>=8",
 ]
 
@@ -29,8 +33,9 @@ packages = ["pqc"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-m 'not lab'"
+addopts = "-m 'not lab and not model'"
 markers = [
   "lab: needs the docker lab running (lab/up.sh)",
   "semgrep: runs the real semgrep binary",
+  "model: calls a model through the Claude Agent SDK (costs money)",
 ]

@@ -1,0 +1,48 @@
+Connecting to 127.0.0.1
+depth=0 CN=hybrid.lab
+verify error:num=18:self-signed certificate
+verify return:1
+depth=0 CN=hybrid.lab
+verify return:1
+CONNECTED(00000005)
+---
+Certificate chain
+ 0 s:CN=hybrid.lab
+   i:CN=hybrid.lab
+   a:PKEY: EC, (prime256v1); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Dec  5 22:24:47 2026 GMT; NotAfter: Dec  5 22:24:47 2027 GMT
+-----BEGIN CERTIFICATE-----
+MIIBfzCCASWgAwIBAgIUQZ+mjyajQk5k0dJChVE0sJdsD4owCgYIKoZIzj0EAwIw
+FTETMBEGA1UEAwwKaHlicmlkLmxhYjAeFw0yNjEyMDUyMjI0NDdaFw0yNzEyMDUy
+MjI0NDdaMBUxEzARBgNVBAMMCmh5YnJpZC5sYWIwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAAQ4YMuMtPIz+sLUwdXnV+i9RjmGFd+DE5yxVkUCHAbt3NI6xxUjr1US
+pAput93N0SN6MulBUJIafrB71BJPKXozo1MwUTAdBgNVHQ4EFgQULO0/fRovjBc9
+6+PnPAYxC1dPZpEwHwYDVR0jBBgwFoAULO0/fRovjBc96+PnPAYxC1dPZpEwDwYD
+VR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiEA/qZ+Z6LSrCZrIgwYP8sP
+eC72xYN48crfGrfOOsmMKQMCIB+alvcuFb6dEPHn2f1+Feyc90upRM88D3rznpVx
+gQaP
+-----END CERTIFICATE-----
+---
+Server certificate
+subject=CN=hybrid.lab
+issuer=CN=hybrid.lab
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: ecdsa_secp256r1_sha256
+Negotiated TLS1.3 group: X25519MLKEM768
+---
+SSL handshake has read 1845 bytes and written 1574 bytes
+Verification error: self-signed certificate
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Server public key is 256 bit
+This TLS version forbids renegotiation.
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 18 (self-signed certificate)
+---
+DONE

@@ -1,0 +1,56 @@
+Connecting to 127.0.0.1
+depth=0 CN=classical.lab
+verify error:num=18:self-signed certificate
+verify return:1
+depth=0 CN=classical.lab
+verify return:1
+CONNECTED(00000005)
+---
+Certificate chain
+ 0 s:CN=classical.lab
+   i:CN=classical.lab
+   a:PKEY: RSA, 2048 (bit); sigalg: sha256WithRSAEncryption
+   v:NotBefore: Dec  5 22:24:47 2026 GMT; NotAfter: Dec  2 22:24:47 2036 GMT
+-----BEGIN CERTIFICATE-----
+MIIDETCCAfmgAwIBAgIUASK9bT2gAceIEzIVdK8m1yysUPswDQYJKoZIhvcNAQEL
+BQAwGDEWMBQGA1UEAwwNY2xhc3NpY2FsLmxhYjAeFw0yNjEyMDUyMjI0NDdaFw0z
+NjEyMDIyMjI0NDdaMBgxFjAUBgNVBAMMDWNsYXNzaWNhbC5sYWIwggEiMA0GCSqG
+SIb3DQEBAQUAA4IBDwAwggEKAoIBAQDLwAJxs/mB+rQAREF5y15kOFWthMJIpiKH
+hbB88K/7MytwnwGmt/ZEhql3Uq80kwLmLqEheX34Pd0NfAfxKGvqRrhv2Mxu2WnP
+yrHsq1dBEFpiyRLTWrWMQ10K/kSpRJiyix6H+vMwGwLzFx1BzHTGlcGQt1g25LGh
+OwnBTH5OJijPNOaN5zusVSNaR+rVZF+d+1Ity9y64Q/FBKuNl99cxsraKcLwjPO1
+xIkAtKA7gdeHRex6fj8pXLO+stwkMyXhTD0Ba8oVuNs4mi70Skl/WRkt2WP7AHjc
+1Ne7RpV6f0G8CDj1FDXdBEez/HtMA8DJNrbVNWYcPgQL4gGeRMxbAgMBAAGjUzBR
+MB0GA1UdDgQWBBTmcmIKd/BzKp3sC5JogA2KOxPrFTAfBgNVHSMEGDAWgBTmcmIK
+d/BzKp3sC5JogA2KOxPrFTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUA
+A4IBAQAMuAZBMlIeSbEx88MRzDraoGJ2Gr5fN/onzF/uQktthBRXPrBq2hY8maQ+
+vTQJ/nY0beOApi8DJ/M/xUJGQgRWuDgVP/Y7is8CqNJMXa2qjGa6L/BeLDdqZXqo
+0/svQ18ZkAoCElw389ODfdAWbLSljNJTe6mXsDcppS/SzwLKyFv+6q1IltKCx4Ca
+6waedN0mXE44XbwtQXHVALVMEXf8/Kvmd8Zyfm1oSxywg7se+4lyPtESYygs/xN8
+8hfVqCDkqz74JA0EaPaJ2zXag5/SwPoq6l3XrEz0eFZgRpvSenqnWSWrv0kCdxCD
+eiCevhIrlLItVPnPrQ7ReCx08PhD
+-----END CERTIFICATE-----
+---
+Server certificate
+subject=CN=classical.lab
+issuer=CN=classical.lab
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: rsa_pss_rsae_sha256
+Peer Temp Key: X25519, 253 bits
+---
+SSL handshake has read 1438 bytes and written 1884 bytes
+Verification error: self-signed certificate
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Server public key is 2048 bit
+This TLS version forbids renegotiation.
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 18 (self-signed certificate)
+---
+DONE

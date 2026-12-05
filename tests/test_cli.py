@@ -71,3 +71,62 @@ def test_configuration_errors_exit_2_before_collecting(tmp_path, fake, capsys, o
 def test_missing_engagement_file_exits_2(tmp_path, capsys):
     assert main(["run", str(tmp_path / "absent.yaml")]) == 2
     assert "not found" in capsys.readouterr().err
+
+
+def test_eval_reports_and_passes(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    truth = tmp_path / "truth.yaml"
+    truth.write_text(
+        yaml.safe_dump(
+            {
+                "items": [
+                    {"id": "gt-a", "collector": "fake", "location": "tls/a:1/cert/0",
+                     "algorithm": "RSA", "key_size": 2048, "quantum_risk": "signature"},
+                    {"id": "gt-b", "collector": "fake", "location": "tls/b:2/cert/0",
+                     "algorithm": "RSA"},
+                ]
+            }
+        )
+    )
+    capsys.readouterr()
+    assert main(["eval", str(path), "--ground-truth", str(truth)]) == 0
+    out = capsys.readouterr().out
+    assert "fake" in out
+    assert "100%" in out
+
+
+def test_eval_fails_below_threshold_and_names_what_was_missed(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    truth = tmp_path / "truth.yaml"
+    truth.write_text(
+        yaml.safe_dump(
+            {
+                "items": [
+                    {"id": "gt-a", "collector": "fake", "location": "tls/a:1/cert/0",
+                     "algorithm": "RSA"},
+                    {"id": "gt-missing", "collector": "fake", "location": "tls/zzz/cert/0",
+                     "algorithm": "RSA"},
+                ]
+            }
+        )
+    )
+    capsys.readouterr()
+    assert main(["eval", str(path), "--ground-truth", str(truth)]) == 1
+    assert "gt-missing" in capsys.readouterr().out
+
+
+def test_eval_without_a_prior_run_exits_2(tmp_path, capsys):
+    path = write_engagement(tmp_path)
+    assert main(["eval", str(path), "--ground-truth", "evals/ground_truth.yaml"]) == 2
+    assert "pqc run" in capsys.readouterr().err
+
+
+def test_eval_with_missing_ground_truth_exits_2(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    assert main(["eval", str(path), "--ground-truth", str(tmp_path / "absent.yaml")]) == 2

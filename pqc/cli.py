@@ -13,6 +13,8 @@ from pqc.cbom import build_cbom
 from pqc.collectors.base import UnknownCollector, get
 from pqc.engagement import EngagementError, load_engagement
 from pqc.engine import run, write_outputs
+from pqc.evaluate import evaluate, load_ground_truth
+from pqc.finding import Finding
 from pqc.policy import PolicyError, load_policy
 
 
@@ -50,6 +52,37 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def _cmd_eval(args: argparse.Namespace) -> int:
+    findings_path = _out_dir(args.engagement) / "findings.json"
+    if not findings_path.is_file():
+        print(
+            f"error: {findings_path} not found; run `pqc run {args.engagement}` first",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        items = load_ground_truth(Path(args.ground_truth))
+    except (OSError, ValueError) as exc:
+        print(f"error: cannot read ground truth {args.ground_truth}: {exc}", file=sys.stderr)
+        return 2
+
+    findings = [Finding.model_validate(f) for f in json.loads(findings_path.read_text())]
+    result = evaluate(findings, items)
+
+    print(f"{'collector':10} {'expected':>8} {'detected':>8} {'recall':>7} {'findings':>8} {'precision':>9}")
+    for row in result.rows:
+        print(
+            f"{row.collector:10} {row.expected:>8} {row.detected:>8} {row.recall:>7.0%} "
+            f"{row.findings:>8} {row.precision:>9.0%}"
+        )
+    print(f"overall recall {result.recall:.0%}, precision {result.precision:.0%}")
+    for missed in result.missed:
+        print(f"missed: {missed}")
+    for unexpected in result.unexpected:
+        print(f"unexpected finding: {unexpected}")
+    return 0 if result.recall >= args.min_recall else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pqc")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -60,6 +93,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--only", action="append", help="run only this collector (repeatable)"
     )
     run_parser.set_defaults(func=_cmd_run)
+
+    eval_parser = sub.add_parser("eval", help="score the last run against ground truth")
+    eval_parser.add_argument("engagement", help="path to engagement.yaml")
+    eval_parser.add_argument("--ground-truth", default="evals/ground_truth.yaml")
+    eval_parser.add_argument("--min-recall", type=float, default=0.9)
+    eval_parser.set_defaults(func=_cmd_eval)
     return parser
 
 

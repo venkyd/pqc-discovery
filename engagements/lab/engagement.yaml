@@ -1,0 +1,13 @@
+name: lab
+tier: small
+policy_profile: nist
+model_mode: "off"
+scope:
+  repos:
+    - lab/repos/payments
+    - lab/repos/auth
+    - lab/repos/legacy
+  tls:
+    - "localhost:8443"
+    - "localhost:8444"
+collectors: [code, tls]

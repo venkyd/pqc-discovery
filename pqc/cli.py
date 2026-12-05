@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from pathlib import Path
 from typing import Optional
 
 import pqc.collectors  # noqa: F401  (registers built-in collectors)
+from pqc.cbom import build_cbom
 from pqc.collectors.base import UnknownCollector, get
 from pqc.engagement import EngagementError, load_engagement
 from pqc.engine import run, write_outputs
@@ -31,6 +33,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
     result = run(engagement, policy, only=args.only)
     out_dir = _out_dir(args.engagement)
     write_outputs(result, out_dir)
+    (out_dir / "cbom.json").write_text(
+        json.dumps(build_cbom(result.findings, result.run_id), indent=2) + "\n"
+    )
 
     for surface in result.surfaces:
         line = f"{surface.collector:8} {surface.target:40} {surface.status}"

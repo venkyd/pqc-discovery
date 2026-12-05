@@ -39,6 +39,9 @@ def test_run_writes_outputs_next_to_the_engagement(tmp_path, fake, capsys):
     findings = json.loads((tmp_path / "out" / "findings.json").read_text())
     assert len(findings) == 2
     assert "2 findings" in capsys.readouterr().out
+    cbom = json.loads((tmp_path / "out" / "cbom.json").read_text())
+    assert cbom["bomFormat"] == "CycloneDX"
+    assert len(cbom["components"]) == 2
 
 
 def test_run_exits_1_when_a_target_fails_but_still_writes(tmp_path, fake, capsys):

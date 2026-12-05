@@ -8,7 +8,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-_HOST_PORT = re.compile(r"^[A-Za-z0-9.\-]+:\d{1,5}$")
+_HOST_PORT = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?:(\d{1,5})")
 
 
 class EngagementError(Exception):
@@ -31,16 +31,27 @@ class Scope(BaseModel):
     @classmethod
     def _host_port(cls, values: list[str]) -> list[str]:
         for value in values:
-            if not _HOST_PORT.match(value):
+            match = _HOST_PORT.fullmatch(value)
+            if not match or not 1 <= int(match.group(1)) <= 65535:
                 raise ValueError(f"{value!r} must be host:port")
         return values
 
     @field_validator("repos")
     @classmethod
     def _repos_exist(cls, values: list[str]) -> list[str]:
+        names: dict[str, str] = {}
         for value in values:
+            if not value.strip():
+                raise ValueError("a repo path must not be empty")
             if not Path(value).is_dir():
                 raise ValueError(f"repo {value!r} is not a directory")
+            # Finding locations use the directory name, so it must be unique.
+            name = Path(value).resolve().name
+            if name in names:
+                raise ValueError(
+                    f"repos {names[name]!r} and {value!r} have the same directory name"
+                )
+            names[name] = value
         return values
 
 

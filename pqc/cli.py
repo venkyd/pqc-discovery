@@ -28,11 +28,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
         policy = load_policy(engagement.policy_profile)
         for name in engagement.collectors:
             get(name)
+        result = run(engagement, policy, only=args.only)
     except (EngagementError, PolicyError, UnknownCollector) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    result = run(engagement, policy, only=args.only)
     out_dir = _out_dir(args.engagement)
     write_outputs(result, out_dir)
     (out_dir / "cbom.json").write_text(
@@ -48,6 +48,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         else:
             line += f"  {surface.error}"
         print(line)
+        for note in surface.notes:
+            print(f"         note: {note}")
     print(f"{len(result.findings)} findings written to {out_dir}")
     return 0 if result.ok else 1
 

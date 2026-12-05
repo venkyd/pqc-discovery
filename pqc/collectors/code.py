@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import re
 import shutil
 import subprocess
 from collections import defaultdict
 from pathlib import Path
-from typing import Callable, Iterable, Optional
+from typing import Iterable, Optional
 
 from pqc.collectors.base import CollectorError, register
 from pqc.engagement import Engagement
@@ -16,13 +18,24 @@ RULES_DIR = Path(__file__).resolve().parents[2] / "rules"
 SEMGREP_TIMEOUT_SECONDS = 300
 _JWT_EC_BITS = {"256": 256, "384": 384, "512": 521}
 _CAPTURE = re.compile(r"\[(\w+)=([^\]]*)\]")
+_PLAIN_TOKEN = re.compile(r"[\w.\-]{1,40}")
+SOURCE_SUFFIXES = {".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go"}
+log = logging.getLogger("pqc.collector")
 
 
-def _read_line(path: str, line: int) -> str:
-    try:
-        return Path(path).read_text(errors="replace").splitlines()[line - 1].strip()[:160]
-    except (OSError, IndexError):
-        return ""
+def _evidence_text(result: dict) -> str:
+    """The rule's message, with any captured value that is not a plain token masked.
+
+    Evidence never quotes the source line: a matched line can hold an inline key
+    or secret, and findings must carry metadata only.
+    """
+    message = result.get("extra", {}).get("message", "")[:200]
+
+    def mask(match: re.Match) -> str:
+        value = match.group(2).strip("\"'`")
+        return f"[{match.group(1)}={value if _PLAIN_TOKEN.fullmatch(value) else '?'}]"
+
+    return _CAPTURE.sub(mask, message)
 
 
 def _captures(result: dict) -> dict[str, str]:
@@ -49,27 +62,31 @@ def _algorithm(result: dict, meta: dict) -> tuple[str, Optional[int]]:
     return meta["algorithm"], key_size
 
 
-def parse_semgrep(
-    output: dict, repo: str, read_line: Callable[[str, int], str] = _read_line
-) -> list[dict]:
+def parse_semgrep(output: dict, repo: str) -> list[dict]:
+    """Map Semgrep results to drafts.
+
+    Locations are `repo/<repo directory name>/<path inside the repo>#<slug>-<n>`,
+    so they do not depend on where the repo is checked out or how its path is
+    spelled in the engagement file.
+    """
     repo_root = Path(repo).resolve()
     grouped: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for result in output.get("results", []):
         meta = result.get("extra", {}).get("metadata", {}).get("pqc")
         if not meta:
             continue
-        if not Path(result["path"]).resolve().is_relative_to(repo_root):
+        resolved = Path(result["path"]).resolve()
+        if not resolved.is_relative_to(repo_root):
             continue
-        grouped[(result["path"], meta["slug"])].append(result)
+        path = f"repo/{repo_root.name}/{resolved.relative_to(repo_root).as_posix()}"
+        grouped[(path, meta["slug"])].append(result)
 
     drafts = []
     for (path, slug), results in sorted(grouped.items()):
         ordered = sorted(results, key=lambda r: r["start"]["line"])
         for occurrence, result in enumerate(ordered, start=1):
             meta = result["extra"]["metadata"]["pqc"]
-            line = result["start"]["line"]
             algorithm, key_size = _algorithm(result, meta)
-            snippet = read_line(path, line)
             drafts.append(
                 {
                     "asset": {
@@ -83,25 +100,41 @@ def parse_semgrep(
                         "algorithm": algorithm,
                         "key_size": key_size,
                     },
-                    "evidence": (
-                        f"{path}:{line}: {snippet}" if snippet else f"{path}:{line} (rule {slug})"
-                    ),
+                    "evidence": f"{path}:{result['start']['line']}: {_evidence_text(result)}",
                     "confidence": meta["confidence"],
                 }
             )
     return drafts
 
 
+def unscanned_sources(output: dict, repo: str) -> list[str]:
+    """Source files in the repo that Semgrep did not scan (its default ignore
+    rules skip tests/, node_modules/, vendor/ and anything git-ignored)."""
+    repo_root = Path(repo).resolve()
+    scanned = {Path(p).resolve() for p in output.get("paths", {}).get("scanned", [])}
+    missed = []
+    for directory, subdirs, files in os.walk(repo_root):
+        subdirs[:] = [d for d in subdirs if d != ".git"]
+        for name in files:
+            path = Path(directory) / name
+            if path.suffix in SOURCE_SUFFIXES and not path.is_symlink() and path not in scanned:
+                missed.append(path.relative_to(repo_root).as_posix())
+    return sorted(missed)
+
+
 def run_semgrep(repo: str) -> dict:
     binary = shutil.which("semgrep")
     if not binary:
         raise CollectorError("semgrep not found on PATH; run through `uv run` or install it")
+    # The absolute path keeps a directory name such as "--config=x" from being
+    # read as an option.
+    target = str(Path(repo).resolve())
     done = subprocess.run(
         [
             binary, "scan",
             "--config", str(RULES_DIR),
             "--json", "--quiet", "--metrics=off", "--disable-version-check",
-            repo,
+            target,
         ],
         capture_output=True,
         text=True,
@@ -124,7 +157,19 @@ class CodeCollector:
     def collect(self, targets: list, engagement: Engagement) -> Iterable[dict]:
         for target in targets:
             engagement.require_in_scope("repos", target)
-            yield from parse_semgrep(run_semgrep(str(target)), str(target))
+            output = run_semgrep(str(target))
+            missed = unscanned_sources(output, str(target))
+            if missed:
+                shown = ", ".join(missed[:5]) + (" ..." if len(missed) > 5 else "")
+                log.warning(
+                    "%d source files not scanned (Semgrep ignore rules, .semgrepignore "
+                    "or .gitignore): %s", len(missed), shown,
+                )
+            errors = output.get("errors") or []
+            if errors:
+                first = str(errors[0].get("message", errors[0]))[:160]
+                log.warning("Semgrep reported %d errors; first: %s", len(errors), first)
+            yield from parse_semgrep(output, str(target))
 
 
 register(CodeCollector())

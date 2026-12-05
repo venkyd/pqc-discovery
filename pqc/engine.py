@@ -10,7 +10,7 @@ from typing import Optional
 
 from pydantic import ValidationError
 
-from pqc.collectors.base import get
+from pqc.collectors.base import UnknownCollector, get
 from pqc.engagement import Engagement
 from pqc.finding import Finding, stable_id
 from pqc.policy import Policy
@@ -26,6 +26,7 @@ class SurfaceResult:
     findings: int = 0
     dropped: int = 0
     error: Optional[str] = None
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -37,6 +38,17 @@ class RunResult:
     @property
     def ok(self) -> bool:
         return all(s.status == "ok" for s in self.surfaces)
+
+
+class _Notes(logging.Handler):
+    """Collects warnings a collector logs while examining one target."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
 
 
 def _stamp(moment: datetime) -> str:
@@ -72,6 +84,12 @@ def run(
     only: Optional[list[str]] = None,
     now: Optional[datetime] = None,
 ) -> RunResult:
+    for name in only or []:
+        if name not in engagement.collectors:
+            listed = ", ".join(engagement.collectors)
+            raise UnknownCollector(
+                f"--only {name!r} is not one of this engagement's collectors ({listed})"
+            )
     now = now or datetime.now(timezone.utc)
     run_meta = {"id": f"{_stamp(now)}-{engagement.name}", "collected_at": _stamp(now)}
     result = RunResult(run_id=run_meta["id"])
@@ -90,6 +108,9 @@ def run(
         for target in targets:
             surface = SurfaceResult(name, str(target), "ok")
             result.surfaces.append(surface)
+            notes = _Notes()
+            collector_log = logging.getLogger("pqc.collector")
+            collector_log.addHandler(notes)
             try:
                 engagement.require_in_scope(collector.scope_kind, target)
                 drafts = list(collector.collect([target], engagement))
@@ -98,6 +119,9 @@ def run(
                 surface.error = f"{type(exc).__name__}: {exc}"
                 log.error("%s failed on %s: %s", name, target, surface.error)
                 continue
+            finally:
+                collector_log.removeHandler(notes)
+                surface.notes = notes.messages
             for draft in drafts:
                 try:
                     finding = finalize(draft, name, run_meta, policy)

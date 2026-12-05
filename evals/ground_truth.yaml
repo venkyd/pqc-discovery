@@ -4,7 +4,7 @@ engagement: lab
 items:
   - id: gt-code-payments-rsa-keygen
     collector: code
-    location: lab/repos/payments/keys.py#rsa-keygen-1
+    location: repo/payments/keys.py#rsa-keygen-1
     algorithm: RSA
     key_size: 2048
     quantum_risk: hndl
@@ -14,27 +14,27 @@ items:
   # resolve it to ECDSA P-256.
   - id: gt-code-payments-wrapped-helper
     collector: code
-    location: lab/repos/payments/vault.py#dynamic-crypto-import-1
+    location: repo/payments/vault.py#dynamic-crypto-import-1
     requires_triage: true
     algorithm_after_triage: ECDSA
     key_size_after_triage: 256
 
   - id: gt-code-auth-jwt-es256
     collector: code
-    location: lab/repos/auth/tokens.js#jwt-sign-alg-1
+    location: repo/auth/tokens.js#jwt-sign-alg-1
     algorithm: ECDSA
     key_size: 256
     quantum_risk: signature
 
   - id: gt-code-auth-alg-constant
     collector: code
-    location: lab/repos/auth/config.js#jwt-alg-constant-1
+    location: repo/auth/config.js#jwt-alg-constant-1
     algorithm: RSA
     quantum_risk: signature
 
   - id: gt-code-legacy-rsa-keygen
     collector: code
-    location: lab/repos/legacy/main.go#rsa-keygen-1
+    location: repo/legacy/main.go#rsa-keygen-1
     algorithm: RSA
     key_size: 2048
     quantum_risk: hndl

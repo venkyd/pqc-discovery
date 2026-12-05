@@ -130,3 +130,29 @@ def test_eval_with_missing_ground_truth_exits_2(tmp_path, fake, capsys):
     path = write_engagement(tmp_path)
     assert main(["run", str(path)]) == 0
     assert main(["eval", str(path), "--ground-truth", str(tmp_path / "absent.yaml")]) == 2
+
+
+def test_only_with_an_unknown_name_exits_2_and_leaves_previous_outputs(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    before = (tmp_path / "out" / "findings.json").read_text()
+    capsys.readouterr()
+    assert main(["run", str(path), "--only", "tsl"]) == 2
+    assert "tsl" in capsys.readouterr().err
+    assert (tmp_path / "out" / "findings.json").read_text() == before
+
+
+def test_surface_notes_are_printed(tmp_path, capsys):
+    import logging
+
+    def make(target):
+        logging.getLogger("pqc.collector").warning("2 source files not scanned")
+        return []
+
+    base.register(Fake(make=make))
+    try:
+        main(["run", str(write_engagement(tmp_path))])
+    finally:
+        base.unregister("fake")
+    assert "note: 2 source files not scanned" in capsys.readouterr().out

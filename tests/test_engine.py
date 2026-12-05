@@ -133,11 +133,36 @@ def test_duplicate_ids_are_dropped(engagement, policy, fake):
     assert all(s.dropped == 1 for s in result.surfaces)
 
 
-def test_only_filters_collectors(engagement, policy, fake):
+def test_only_runs_the_named_collector(engagement, policy, fake):
     collector = fake()
-    result = run(engagement, policy, only=["other"], now=NOW)
+    result = run(engagement, policy, only=["fake"], now=NOW)
+    assert collector.seen == ["a:1", "b:2"]
+    assert len(result.findings) == 2
+
+
+def test_only_with_a_name_the_engagement_does_not_list_is_an_error(engagement, policy, fake):
+    collector = fake()
+    with pytest.raises(base.UnknownCollector, match="tsl"):
+        run(engagement, policy, only=["tsl"], now=NOW)
     assert collector.seen == []
-    assert result.findings == []
+
+
+def test_collector_warnings_are_recorded_on_the_surface(engagement, policy, fake, tmp_path):
+    import logging
+
+    def make(target):
+        logging.getLogger("pqc.collector").warning("3 files not scanned on %s", target)
+        return [draft(target)]
+
+    fake(make=make)
+    result = run(engagement, policy, now=NOW)
+    assert [s.notes for s in result.surfaces] == [
+        ["3 files not scanned on a:1"],
+        ["3 files not scanned on b:2"],
+    ]
+    write_outputs(result, tmp_path)
+    summary = json.loads((tmp_path / "run.json").read_text())
+    assert summary["surfaces"][0]["notes"] == ["3 files not scanned on a:1"]
 
 
 def test_collector_with_no_targets_is_reported(policy, fake):

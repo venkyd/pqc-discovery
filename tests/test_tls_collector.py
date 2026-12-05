@@ -220,3 +220,28 @@ def test_unreachable_endpoint_fails_cleanly():
     binary = tls.find_openssl()
     with pytest.raises(CollectorError, match="localhost:1"):
         tls.parse_handshake(tls.probe(binary, "localhost:1"), "localhost:1")
+
+
+def test_probe_offers_the_common_classical_groups_after_hybrid():
+    groups = tls.OFFERED_GROUPS.replace("?", "").split(":")
+    assert groups[0] == "X25519MLKEM768"
+    for needed in ["X25519", "secp256r1", "secp384r1", "secp521r1", "ffdhe2048"]:
+        assert needed in groups
+
+
+GROUP_MISMATCH = """\
+CONNECTED(00000003)
+40E7C1F801000000:error:0A000410:SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:916:SSL alert number 40
+---
+no peer certificate available
+---
+New, (NONE), Cipher is (NONE)
+This TLS version forbids renegotiation.
+---
+40E7C1F801000000:error:0A000197:SSL routines:SSL_shutdown:shutdown while in init:ssl/ssl_lib.c:2824:
+"""
+
+
+def test_failure_reason_names_the_first_error_not_the_last_line():
+    with pytest.raises(CollectorError, match="handshake failure"):
+        tls.parse_handshake(GROUP_MISMATCH, "h:1")

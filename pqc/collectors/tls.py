@@ -18,7 +18,16 @@ from pqc.collectors.base import CollectorError, register
 from pqc.engagement import Engagement
 
 MIN_OPENSSL = (3, 5)
-OFFERED_GROUPS = "X25519MLKEM768:X25519:secp256r1"
+# Hybrid first, so a server that supports it negotiates it; then the classical
+# groups in common use, so a classical-only server still completes a handshake
+# and is reported with the group it really uses. "?" marks groups this OpenSSL
+# build may not know, which it then skips.
+OFFERED_GROUPS = (
+    "X25519MLKEM768:?SecP256r1MLKEM768:?SecP384r1MLKEM1024:"
+    "X25519:secp256r1:secp384r1:secp521r1:?X448:"
+    "ffdhe2048:ffdhe3072:?ffdhe4096"
+)
+_FAILURE = re.compile(r":error:|errno|alert", re.I)
 _CANDIDATES = [
     "openssl",
     "/opt/homebrew/opt/openssl@3/bin/openssl",
@@ -167,7 +176,8 @@ def parse_handshake(text: str, target: str) -> list[dict]:
     new = _NEW.search(text)
     if not new:
         lines = [line for line in text.strip().splitlines() if line.strip()]
-        reason = lines[-1][:200] if lines else "no output"
+        errors = [line for line in lines if _FAILURE.search(line)]
+        reason = (errors or lines or ["no output"])[0 if errors else -1][:200]
         raise CollectorError(f"TLS handshake with {target} did not complete: {reason}")
     protocol = new.group(1).replace("TLSv", "TLS ").replace("SSLv", "SSL ")
     cipher = new.group(2)

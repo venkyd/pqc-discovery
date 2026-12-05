@@ -88,6 +88,11 @@ def test_path_in_scope(tmp_path):
         ({"scope": {"tls": ["localhost:notaport"]}}, "host:port"),
         ({"scope": {"repos": ["/definitely/not/here"]}}, "not a directory"),
         ({"scope": {"bucket": ["x"]}}, "bucket"),
+        ({"scope": {"tls": ["-h:1"]}}, "host:port"),
+        ({"scope": {"tls": ["a:99999"]}}, "host:port"),
+        ({"scope": {"tls": ["a:0"]}}, "host:port"),
+        ({"scope": {"tls": ["h:1\n"]}}, "host:port"),
+        ({"scope": {"repos": [""]}}, "repos"),
     ],
 )
 def test_invalid_engagement_gives_readable_error(tmp_path, overrides, message):
@@ -112,3 +117,13 @@ def test_empty_file_gives_readable_error(tmp_path):
 def test_missing_file_gives_readable_error(tmp_path):
     with pytest.raises(EngagementError, match="not found"):
         load_engagement(tmp_path / "absent.yaml")
+
+
+def test_two_repos_with_the_same_directory_name_are_rejected(tmp_path):
+    (tmp_path / "a" / "svc").mkdir(parents=True)
+    (tmp_path / "b" / "svc").mkdir(parents=True)
+    path = write(
+        tmp_path, scope={"repos": [str(tmp_path / "a" / "svc"), str(tmp_path / "b" / "svc")]}
+    )
+    with pytest.raises(EngagementError, match="same directory name"):
+        load_engagement(path)

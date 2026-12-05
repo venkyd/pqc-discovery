@@ -54,7 +54,17 @@ def _matches(item: dict, finding: Finding) -> bool:
     if finding.collector != item["collector"] or finding.asset.location != item["location"]:
         return False
     if item.get("requires_triage"):
-        return finding.confidence == "low"
+        if finding.triage is None or finding.triage.verdict != "true_positive":
+            return finding.confidence == "low"
+        if "algorithm_after_triage" not in item:
+            return True
+        wanted = str(item["algorithm_after_triage"]).casefold()
+        if finding.crypto.algorithm.casefold() != wanted:
+            return False
+        return (
+            "key_size_after_triage" not in item
+            or finding.crypto.key_size == item["key_size_after_triage"]
+        )
     if finding.crypto.algorithm.casefold() != str(item["algorithm"]).casefold():
         return False
     if "key_size" in item and finding.crypto.key_size != item["key_size"]:

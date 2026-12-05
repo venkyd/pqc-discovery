@@ -145,3 +145,22 @@ def test_score_detail_is_optional_and_strict():
     assert scored.score_detail.effort == "high"
     with pytest.raises(ValidationError):
         Finding.model_validate(finding_dict(score_detail={"effort": "enormous"}))
+
+
+def test_triage_block_is_optional_and_strict():
+    assert Finding.model_validate(finding_dict()).triage is None
+    marked = Finding.model_validate(
+        finding_dict(triage={"verdict": "false_positive", "original_id": "code:abc",
+                             "original_algorithm": "unknown"})
+    )
+    assert marked.triage.verdict == "false_positive"
+    with pytest.raises(ValidationError):
+        Finding.model_validate(
+            finding_dict(triage={"verdict": "dismissed", "original_id": "x",
+                                 "original_algorithm": "y"})
+        )
+    with pytest.raises(ValidationError):
+        Finding.model_validate(
+            finding_dict(triage={"verdict": "undetermined", "original_id": "x",
+                                 "original_algorithm": "y", "reason": "free text"})
+        )

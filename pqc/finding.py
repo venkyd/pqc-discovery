@@ -88,6 +88,15 @@ class ScoreDetail(_Strict):
     factors: dict[str, float] = Field(default_factory=dict)
 
 
+class Triage(_Strict):
+    """What the triage skill concluded about a low-confidence hit. A false
+    positive stays in the findings, marked, for a person to confirm."""
+
+    verdict: Literal["true_positive", "false_positive", "undetermined"]
+    original_id: str = Field(min_length=1)
+    original_algorithm: str = Field(min_length=1)
+
+
 def stable_id(
     collector: str,
     location: str,
@@ -116,6 +125,7 @@ class Finding(_Strict):
     enrichment: Enrichment = Field(default_factory=Enrichment)
     score: Optional[float] = None
     score_detail: Optional[ScoreDetail] = None
+    triage: Optional[Triage] = None
 
     @model_validator(mode="after")
     def _id_matches_contents(self) -> "Finding":

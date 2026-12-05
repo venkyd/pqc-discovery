@@ -188,3 +188,10 @@ def test_exposure_defaults_to_empty_and_rejects_unknown_values(tmp_path):
     assert load_engagement(write(tmp_path)).exposure == {}
     with pytest.raises(EngagementError, match="exposure"):
         load_engagement(write(tmp_path, exposure={"tls/a:1": "public"}))
+
+
+def test_repo_roots_maps_directory_names_to_resolved_paths(tmp_path):
+    (tmp_path / "payments").mkdir()
+    eng = load_engagement(write(tmp_path, scope={"repos": [str(tmp_path / "payments")]}))
+    assert eng.repo_roots() == {"payments": (tmp_path / "payments").resolve()}
+    assert load_engagement(write(tmp_path, scope={"tls": ["a:1"]})).repo_roots() == {}

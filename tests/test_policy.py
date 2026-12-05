@@ -97,3 +97,11 @@ def test_library_rule_with_unparseable_version_is_rejected(tmp_path):
 )
 def test_an_rpm_epoch_is_not_mistaken_for_the_version(nist, version, risk):
     assert nist.classify_library("OpenSSL", version)[0] == risk
+
+
+def test_known_algorithms_are_sorted_unique_and_as_spelled(nist):
+    names = nist.known_algorithms()
+    assert names == sorted(set(names))
+    for expected in ["RSA", "ECDSA", "ECDH", "X25519", "X25519MLKEM768", "ML-KEM-768", "AES"]:
+        assert expected in names
+    assert "unknown" not in names

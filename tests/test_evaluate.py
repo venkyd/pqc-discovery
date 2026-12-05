@@ -116,3 +116,35 @@ def test_ground_truth_file_loads_and_is_well_formed():
     assert sum(1 for i in items if i.get("requires_triage")) == 1
     for item in items:
         assert item.get("requires_triage") or "algorithm" in item
+
+
+def triage_item():
+    return {"id": "gt-wrapped", "collector": "code",
+            "location": "repo/payments/vault.py#dynamic-crypto-import-1",
+            "requires_triage": True, "algorithm_after_triage": "ECDSA",
+            "key_size_after_triage": 256}
+
+
+def triaged(algorithm="ECDSA", key_size=256, verdict="true_positive"):
+    return Finding.model_validate(
+        finding_dict(
+            collector="code", location="repo/payments/vault.py#dynamic-crypto-import-1",
+            function="key_generation", algorithm=algorithm, key_size=key_size,
+            quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
+            asset_type="source_code", confidence="medium",
+            triage={"verdict": verdict, "original_id": "code:ccb2afbf039b",
+                    "original_algorithm": "unknown"},
+        )
+    )
+
+
+def test_a_correctly_triaged_finding_still_matches_its_ground_truth_item():
+    result = evaluate([triaged()], [triage_item()])
+    assert result.missed == [] and result.unexpected == []
+
+
+@pytest.mark.parametrize("finding", [triaged(algorithm="RSA", key_size=2048),
+                                     triaged(key_size=384)])
+def test_a_wrongly_triaged_finding_does_not_match(finding):
+    result = evaluate([finding], [triage_item()])
+    assert result.missed == ["gt-wrapped"]

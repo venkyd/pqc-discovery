@@ -143,6 +143,10 @@ class Policy(BaseModel):
                 return ("no_pqc_support" if have < need else "pqc_ready"), rule.id
         return "unknown", f"{self.profile}/unmatched"
 
+    def known_algorithms(self) -> list[str]:
+        """Every algorithm name a rule lists, as spelled in the policy file."""
+        return sorted({name for rule in self.rules for name in rule.algorithms})
+
 
 def load_policy(profile: str, policy_dir: Path = Path("policy")) -> Policy:
     path = Path(policy_dir) / f"{profile}.yaml"

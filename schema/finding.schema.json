@@ -315,6 +315,38 @@
       ],
       "title": "ScoreDetail",
       "type": "object"
+    },
+    "Triage": {
+      "additionalProperties": false,
+      "description": "What the triage skill concluded about a low-confidence hit. A false\npositive stays in the findings, marked, for a person to confirm.",
+      "properties": {
+        "original_algorithm": {
+          "minLength": 1,
+          "title": "Original Algorithm",
+          "type": "string"
+        },
+        "original_id": {
+          "minLength": 1,
+          "title": "Original Id",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "true_positive",
+            "false_positive",
+            "undetermined"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verdict",
+        "original_id",
+        "original_algorithm"
+      ],
+      "title": "Triage",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -405,6 +437,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/ScoreDetail"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "triage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Triage"
         },
         {
           "type": "null"

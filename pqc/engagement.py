@@ -99,6 +99,10 @@ class Engagement(BaseModel):
             resolved.is_relative_to(Path(repo).resolve()) for repo in self.scope.repos
         )
 
+    def repo_roots(self) -> dict[str, Path]:
+        """Repo directory name (as used in finding locations) to its resolved path."""
+        return {Path(repo).resolve().name: Path(repo).resolve() for repo in self.scope.repos}
+
     def declared_exposure(self, location: str) -> Optional[str]:
         """Exposure the engagement file declares for a location, longest prefix first."""
         best: Optional[str] = None

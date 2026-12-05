@@ -1,0 +1,12 @@
+rules:
+  - id: pqc-go-rsa-keygen
+    languages: [go]
+    severity: WARNING
+    message: "RSA key generation [key_size=$BITS]"
+    pattern: rsa.GenerateKey($RAND, $BITS)
+    metadata:
+      pqc:
+        slug: rsa-keygen
+        algorithm: RSA
+        function: key_generation
+        confidence: high

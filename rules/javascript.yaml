@@ -1,0 +1,35 @@
+rules:
+  - id: pqc-js-jwt-sign-alg
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "JWT signed with a classical algorithm [jwt_alg=$ALG]"
+    patterns:
+      - pattern: '$JWT.sign($PAYLOAD, $KEY, {..., algorithm: "$ALG", ...})'
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: ^(RS|PS|ES)(256|384|512)$
+    metadata:
+      pqc:
+        slug: jwt-sign-alg
+        function: signature
+        confidence: high
+        algorithm_from: jwt_alg
+
+  - id: pqc-js-jwt-alg-constant
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Hardcoded classical JWT algorithm constant [jwt_alg=$ALG]"
+    patterns:
+      - pattern-either:
+          - pattern: const $NAME = "$ALG"
+          - pattern: let $NAME = "$ALG"
+          - pattern: var $NAME = "$ALG"
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: ^(RS|PS|ES)(256|384|512)$
+    metadata:
+      pqc:
+        slug: jwt-alg-constant
+        function: signature
+        confidence: medium
+        algorithm_from: jwt_alg

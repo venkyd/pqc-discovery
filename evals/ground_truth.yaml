@@ -65,3 +65,93 @@ items:
     algorithm: ECDSA
     key_size: 256
     quantum_risk: signature
+
+  # The client repo pins the directory server's certificate.
+  - id: gt-code-directory-client-pinned-cert
+    collector: code
+    location: repo/directory-client/trust/directory.pem#cert-0
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  # Go before 1.24 has no PQC in its standard library.
+  - id: gt-code-legacy-go-toolchain
+    collector: code
+    location: repo/legacy/go.mod#go-toolchain
+    algorithm: Go
+    quantum_risk: no_pqc_support
+
+  # The directory runs on OpenSSL 3.5 and negotiates hybrid key exchange; its
+  # seeded weakness is the RSA server certificate.
+  - id: gt-ldap-ldaps-kex
+    collector: ldap
+    location: ldap/localhost:1636/key-exchange
+    algorithm: X25519MLKEM768
+    quantum_risk: hybrid
+
+  - id: gt-ldap-ldaps-cert
+    collector: ldap
+    location: ldap/localhost:1636/cert/0
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-ldap-starttls-kex
+    collector: ldap
+    location: ldap/localhost:1389/key-exchange
+    algorithm: X25519MLKEM768
+    quantum_risk: hybrid
+
+  - id: gt-ldap-starttls-cert
+    collector: ldap
+    location: ldap/localhost:1389/cert/0
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-k8s-ingress-cert
+    collector: k8s
+    location: k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-k8s-ca-cert
+    collector: k8s
+    location: k8s/pqc-lab/ns/cert-manager/secret/lab-ca-keypair/cert/0
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-k8s-certificate-config
+    collector: k8s
+    location: k8s/pqc-lab/ns/shop/certificate/shop-tls
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-k8s-cluster-issuer
+    collector: k8s
+    location: k8s/pqc-lab/clusterissuer/lab-ca
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-k8s-service-account-key
+    collector: k8s
+    location: k8s/pqc-lab/service-account-issuer/key/0
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-k8s-image-libcrypto
+    collector: k8s
+    location: image/alpine:3.14/library/libcrypto1.1
+    algorithm: OpenSSL
+    quantum_risk: no_pqc_support
+
+  - id: gt-k8s-image-libssl
+    collector: k8s
+    location: image/alpine:3.14/library/libssl1.1
+    algorithm: OpenSSL
+    quantum_risk: no_pqc_support

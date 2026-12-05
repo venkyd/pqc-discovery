@@ -29,3 +29,65 @@ def test_two_lab_runs_give_the_same_ids():
     first = [f.id for f in run(engagement, policy).findings]
     second = [f.id for f in run(engagement, policy).findings]
     assert first == second
+
+
+from pqc import graph
+
+
+@pytest.fixture(scope="module")
+def lab_graph(tmp_path_factory):
+    engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
+    result = run(engagement, load_policy(engagement.policy_profile))
+    assert result.ok, [s for s in result.surfaces if s.status != "ok"]
+    path = tmp_path_factory.mktemp("graph") / "graph.db"
+    graph.build(result.findings, path)
+    return path
+
+
+def locations(path, name, asset=None):
+    return [row[0] for row in graph.run_query(path, name, asset)[1]]
+
+
+def test_internet_exposed_classical_key_exchange(lab_graph):
+    assert locations(lab_graph, "internet-classical-kex") == ["tls/localhost:8443/key-exchange"]
+
+
+def test_long_lived_classical_certificates_span_every_environment(lab_graph):
+    assert set(locations(lab_graph, "long-lived-classical-certs")) == {
+        "tls/localhost:8443/cert/0",
+        "ldap/localhost:1636/cert/0",
+        "ldap/localhost:1389/cert/0",
+        "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0",
+        "k8s/pqc-lab/ns/cert-manager/secret/lab-ca-keypair/cert/0",
+        "repo/directory-client/trust/directory.pem#cert-0",
+    }
+
+
+def test_the_client_repo_depends_on_the_directory_certificate(lab_graph):
+    assert locations(lab_graph, "depends-on", "ldap/localhost:1636/cert/0") == [
+        "repo/directory-client/trust/directory.pem#cert-0"
+    ]
+
+
+def test_what_depends_on_the_cluster_issuer_and_its_ca(lab_graph):
+    assert locations(lab_graph, "depends-on", "k8s/pqc-lab/clusterissuer/lab-ca") == [
+        "k8s/pqc-lab/ns/shop/certificate/shop-tls"
+    ]
+    assert locations(
+        lab_graph, "depends-on", "k8s/pqc-lab/ns/cert-manager/secret/lab-ca-keypair/cert/0"
+    ) == [
+        "k8s/pqc-lab/clusterissuer/lab-ca",
+        "k8s/pqc-lab/ns/shop/certificate/shop-tls",
+    ]
+
+
+def test_what_depends_on_the_old_library(lab_graph):
+    assert locations(lab_graph, "depends-on", "image/alpine:3.14/library/libcrypto1.1") == [
+        "k8s/pqc-lab/ns/shop/pod/legacy-app"
+    ]
+
+
+def test_owners_are_all_unknown_until_enrichment(lab_graph):
+    (row,) = graph.run_query(lab_graph, "owners-by-risk")[1]
+    assert row[0] == "unknown"
+    assert row[1] == 18

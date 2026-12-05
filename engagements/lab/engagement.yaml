@@ -7,7 +7,19 @@ scope:
     - lab/repos/payments
     - lab/repos/auth
     - lab/repos/legacy
+    - lab/repos/directory-client
   tls:
     - "localhost:8443"
     - "localhost:8444"
-collectors: [code, tls]
+  ldap:
+    - "localhost:1636"
+    - "localhost:1389"
+  kubernetes:
+    - kubeconfig: lab/k8s/out/readonly.kubeconfig
+      context: pqc-lab
+      namespaces: [shop, cert-manager]
+collectors: [code, tls, ldap, k8s]
+# What a probe cannot see: these two endpoints stand in for internet-facing services.
+exposure:
+  "tls/localhost:8443": internet
+  "tls/localhost:8444": internet

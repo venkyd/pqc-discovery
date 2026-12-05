@@ -1,0 +1,96 @@
+"""An engagement is one estate, described by one file. Scope is enforced here."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+_HOST_PORT = re.compile(r"^[A-Za-z0-9.\-]+:\d{1,5}$")
+
+
+class EngagementError(Exception):
+    pass
+
+
+class ScopeError(Exception):
+    pass
+
+
+class Scope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repos: list[str] = Field(default_factory=list)
+    tls: list[str] = Field(default_factory=list)
+    kubernetes: list[dict] = Field(default_factory=list)
+    ldap: list[str] = Field(default_factory=list)
+
+    @field_validator("tls", "ldap")
+    @classmethod
+    def _host_port(cls, values: list[str]) -> list[str]:
+        for value in values:
+            if not _HOST_PORT.match(value):
+                raise ValueError(f"{value!r} must be host:port")
+        return values
+
+    @field_validator("repos")
+    @classmethod
+    def _repos_exist(cls, values: list[str]) -> list[str]:
+        for value in values:
+            if not Path(value).is_dir():
+                raise ValueError(f"repo {value!r} is not a directory")
+        return values
+
+
+class Engagement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
+    tier: Literal["small", "medium", "large"]
+    policy_profile: str = Field(min_length=1)
+    model_mode: Literal["on", "off"]
+    scope: Scope
+    collectors: list[str] = Field(min_length=1)
+
+    def targets(self, kind: str) -> list:
+        return list(getattr(self.scope, kind, []))
+
+    def require_in_scope(self, kind: str, target) -> None:
+        allowed = self.targets(kind)
+        if kind == "repos":
+            ok = Path(str(target)).resolve() in {Path(a).resolve() for a in allowed}
+        elif kind in ("tls", "ldap"):
+            ok = str(target).casefold() in {a.casefold() for a in allowed}
+        else:
+            ok = target in allowed
+        if not ok:
+            raise ScopeError(
+                f"{kind} target {target!r} is not in the scope of engagement {self.name!r}"
+            )
+
+    def path_in_scope(self, path: Path) -> bool:
+        resolved = Path(path).resolve()
+        return any(
+            resolved.is_relative_to(Path(repo).resolve()) for repo in self.scope.repos
+        )
+
+
+def load_engagement(path: Path) -> Engagement:
+    path = Path(path)
+    if not path.is_file():
+        raise EngagementError(f"engagement file not found: {path}")
+    try:
+        data = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as exc:
+        raise EngagementError(f"{path} is not valid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise EngagementError(f"{path} must contain a mapping at the top level")
+    try:
+        return Engagement.model_validate(data)
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
+        )
+        raise EngagementError(f"{path} is invalid: {problems}") from exc

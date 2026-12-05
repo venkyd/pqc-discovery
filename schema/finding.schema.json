@@ -1,0 +1,326 @@
+{
+  "$defs": {
+    "Asset": {
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "minLength": 1,
+          "title": "Environment",
+          "type": "string"
+        },
+        "location": {
+          "minLength": 1,
+          "title": "Location",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "source_code",
+            "tls_endpoint",
+            "tls_certificate",
+            "key",
+            "library",
+            "other"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "environment",
+        "location"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "Certificate": {
+      "additionalProperties": false,
+      "properties": {
+        "issuer": {
+          "title": "Issuer",
+          "type": "string"
+        },
+        "not_after": {
+          "title": "Not After",
+          "type": "string"
+        },
+        "not_before": {
+          "title": "Not Before",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "not_before",
+        "not_after",
+        "issuer",
+        "subject"
+      ],
+      "title": "Certificate",
+      "type": "object"
+    },
+    "Crypto": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "minLength": 1,
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "function": {
+          "enum": [
+            "key_exchange",
+            "encryption",
+            "signature",
+            "key_generation",
+            "symmetric",
+            "hash",
+            "unknown"
+          ],
+          "title": "Function",
+          "type": "string"
+        },
+        "key_size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key Size"
+        },
+        "policy_rule": {
+          "minLength": 1,
+          "title": "Policy Rule",
+          "type": "string"
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Protocol"
+        },
+        "quantum_risk": {
+          "enum": [
+            "hndl",
+            "signature",
+            "weakened",
+            "hybrid",
+            "pqc",
+            "unknown"
+          ],
+          "title": "Quantum Risk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "function",
+        "algorithm",
+        "quantum_risk",
+        "policy_rule"
+      ],
+      "title": "Crypto",
+      "type": "object"
+    },
+    "Enrichment": {
+      "additionalProperties": false,
+      "properties": {
+        "changeability": {
+          "default": "unknown",
+          "title": "Changeability",
+          "type": "string"
+        },
+        "data_class": {
+          "default": "unknown",
+          "title": "Data Class",
+          "type": "string"
+        },
+        "exposure": {
+          "default": "unknown",
+          "title": "Exposure",
+          "type": "string"
+        },
+        "owner": {
+          "default": "unknown",
+          "title": "Owner",
+          "type": "string"
+        },
+        "shelf_life_years": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "const": "unknown",
+              "type": "string"
+            }
+          ],
+          "default": "unknown",
+          "title": "Shelf Life Years"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "title": "Enrichment",
+      "type": "object"
+    },
+    "Relation": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "depends_on",
+            "uses",
+            "protects",
+            "owned_by",
+            "runs_in"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "target"
+      ],
+      "title": "Relation",
+      "type": "object"
+    },
+    "Run": {
+      "additionalProperties": false,
+      "properties": {
+        "collected_at": {
+          "minLength": 1,
+          "title": "Collected At",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "collected_at"
+      ],
+      "title": "Run",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "asset": {
+      "$ref": "#/$defs/Asset"
+    },
+    "certificate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Certificate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "collector": {
+      "minLength": 1,
+      "title": "Collector",
+      "type": "string"
+    },
+    "confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "crypto": {
+      "$ref": "#/$defs/Crypto"
+    },
+    "enrichment": {
+      "$ref": "#/$defs/Enrichment"
+    },
+    "evidence": {
+      "minLength": 1,
+      "title": "Evidence",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "relations": {
+      "items": {
+        "$ref": "#/$defs/Relation"
+      },
+      "title": "Relations",
+      "type": "array"
+    },
+    "run": {
+      "$ref": "#/$defs/Run"
+    },
+    "schema_version": {
+      "const": 2,
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Score"
+    }
+  },
+  "required": [
+    "id",
+    "run",
+    "collector",
+    "asset",
+    "crypto",
+    "evidence",
+    "confidence"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

@@ -1,0 +1,112 @@
+"""The finding contract. Every collector's output ends up as one of these."""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Literal, Optional, Union
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+SCHEMA_VERSION = 2
+
+QuantumRisk = Literal["hndl", "signature", "weakened", "hybrid", "pqc", "unknown"]
+CryptoFunction = Literal[
+    "key_exchange", "encryption", "signature", "key_generation",
+    "symmetric", "hash", "unknown",
+]
+Confidence = Literal["high", "medium", "low"]
+AssetType = Literal[
+    "source_code", "tls_endpoint", "tls_certificate", "key", "library", "other",
+]
+RelationType = Literal["depends_on", "uses", "protects", "owned_by", "runs_in"]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Run(_Strict):
+    id: str = Field(min_length=1)
+    collected_at: str = Field(min_length=1)
+
+
+class Asset(_Strict):
+    type: AssetType
+    name: str = Field(min_length=1)
+    environment: str = Field(min_length=1)
+    location: str = Field(min_length=1)
+
+
+class Crypto(_Strict):
+    function: CryptoFunction
+    algorithm: str = Field(min_length=1)
+    key_size: Optional[int] = Field(default=None, gt=0)
+    protocol: Optional[str] = None
+    quantum_risk: QuantumRisk
+    policy_rule: str = Field(min_length=1)
+
+
+class Certificate(_Strict):
+    not_before: str
+    not_after: str
+    issuer: str
+    subject: str
+
+
+class Relation(_Strict):
+    type: RelationType
+    target: str = Field(min_length=1)
+
+
+class Enrichment(_Strict):
+    owner: str = "unknown"
+    data_class: str = "unknown"
+    shelf_life_years: Union[int, Literal["unknown"]] = "unknown"
+    exposure: str = "unknown"
+    changeability: str = "unknown"
+    sources: list[str] = Field(default_factory=list)
+
+
+def stable_id(
+    collector: str,
+    location: str,
+    function: str,
+    algorithm: str,
+    key_size: Optional[int],
+) -> str:
+    raw = "|".join(
+        [collector, location, function, algorithm, "" if key_size is None else str(key_size)]
+    )
+    return f"{collector}:{hashlib.sha256(raw.encode()).hexdigest()[:12]}"
+
+
+class Finding(_Strict):
+    schema_version: Literal[2] = SCHEMA_VERSION
+    id: str
+    run: Run
+    collector: str = Field(min_length=1)
+    asset: Asset
+    crypto: Crypto
+    certificate: Optional[Certificate] = None
+    relations: list[Relation] = Field(default_factory=list)
+    evidence: str = Field(min_length=1)
+    confidence: Confidence
+    enrichment: Enrichment = Field(default_factory=Enrichment)
+    score: Optional[float] = None
+
+    @model_validator(mode="after")
+    def _id_matches_contents(self) -> "Finding":
+        expected = stable_id(
+            self.collector,
+            self.asset.location,
+            self.crypto.function,
+            self.crypto.algorithm,
+            self.crypto.key_size,
+        )
+        if self.id != expected:
+            raise ValueError(f"id {self.id!r} is not the stable id {expected!r}")
+        return self
+
+
+if __name__ == "__main__":
+    print(json.dumps(Finding.model_json_schema(), indent=2, sort_keys=True))

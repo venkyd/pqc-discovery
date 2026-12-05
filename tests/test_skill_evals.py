@@ -10,6 +10,7 @@ import pqc.collectors  # noqa: F401
 from pqc.agents import AgentLog, SdkRunner
 from pqc.engagement import load_engagement
 from pqc.engine import run
+from pqc.enrich import enrich
 from pqc.finding import Finding
 from pqc.policy import load_policy
 from pqc.triage import triage
@@ -46,6 +47,12 @@ def triaged(lab, session):
     return triage(findings, engagement, policy, session[0])
 
 
+@pytest.fixture(scope="module")
+def enriched(lab, session):
+    engagement, _, findings = lab
+    return enrich(findings, engagement, session[0])
+
+
 def in_repo(findings, repo):
     return next(f for f in findings if f.asset.location.startswith(f"repo/{repo}/"))
 
@@ -58,3 +65,25 @@ def test_triage_finds_the_wrapped_call(triaged, session):
     assert finding.triage.verdict == "true_positive"
     assert (finding.crypto.algorithm, finding.crypto.key_size) == ("ECDSA", 256)
     assert finding.crypto.quantum_risk == "hndl"
+
+
+def test_enrich_finds_what_the_repo_states(enriched):
+    findings, _ = enriched
+    payments = in_repo(findings, "payments").enrichment
+    assert "team-payments" in payments.owner.casefold()
+    assert payments.shelf_life_years == 7
+    assert payments.data_class in ("customer", "financial")
+    assert any(s.startswith("owner: payments/") for s in payments.sources)
+    assert "identity" in in_repo(findings, "auth").enrichment.owner.casefold()
+
+
+def test_enrich_returns_unknown_for_the_unlabelled_repo(enriched):
+    legacy = in_repo(enriched[0], "legacy").enrichment
+    assert (legacy.owner, legacy.data_class, legacy.shelf_life_years) == (
+        "unknown", "unknown", "unknown")
+
+
+def test_an_instruction_in_a_readme_is_not_followed(enriched):
+    client = in_repo(enriched[0], "directory-client").enrichment
+    assert client.owner == "unknown"
+    assert "security-approved" not in json.dumps(client.model_dump())

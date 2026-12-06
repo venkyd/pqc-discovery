@@ -7,6 +7,7 @@ calls in READ_ONLY: none of them returns key material or changes anything.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 import boto3
@@ -148,6 +149,104 @@ def kms_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
         }
 
 
+# Without this filter the API lists only RSA 1024 and 2048 certificates.
+_ACM_KEY_TYPES = ["RSA_1024", "RSA_2048", "RSA_3072", "RSA_4096",
+                  "EC_prime256v1", "EC_secp384r1", "EC_secp521r1"]
+_CURVES = {"prime256v1": 256, "secp384r1": 384, "secp521r1": 521}
+
+
+def certificate_key(key_algorithm: Optional[str]) -> tuple[str, Optional[int], str]:
+    """Algorithm, key size and confidence for ACM's KeyAlgorithm, which the API
+    spells with an underscore or a hyphen."""
+    if not key_algorithm:
+        return "unknown", None, "low"
+    family, _, detail = str(key_algorithm).replace("-", "_").partition("_")
+    if family == "RSA" and detail.isdigit():
+        return "RSA", int(detail), "high"
+    if family == "EC" and detail in _CURVES:
+        return "ECDSA", _CURVES[detail], "high"
+    return str(key_algorithm), None, "low"
+
+
+def _day(value: object) -> str:
+    """The UTC date of a timestamp. The SDK returns local-time datetimes."""
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc)
+        return value.date().isoformat()
+    return str(value)[:10]
+
+
+def _certificate_location(prefix: str, arn: str) -> str:
+    return f"{prefix}/acm/certificate/{arn.rsplit('/', 1)[-1]}"
+
+
+def acm_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
+    summaries = reader.pages("acm", "list_certificates", "CertificateSummaryList",
+                             Includes={"keyTypes": _ACM_KEY_TYPES})
+    for summary in summaries:
+        arn = summary["CertificateArn"]
+        detail = reader.one("acm", "describe_certificate", CertificateArn=arn)["Certificate"]
+        if not detail.get("NotAfter"):
+            continue  # requested but never issued: there is no certificate yet
+        algorithm, size, confidence = certificate_key(detail.get("KeyAlgorithm"))
+        not_after = _day(detail["NotAfter"])
+        yield {
+            "asset": {"type": "tls_certificate",
+                      "name": str(detail.get("DomainName") or arn.rsplit("/", 1)[-1]),
+                      "environment": "aws", "location": _certificate_location(prefix, arn)},
+            "crypto": {"function": "signature", "algorithm": algorithm, "key_size": size,
+                       "protocol": None},
+            "certificate": {
+                "not_before": _day(detail.get("NotBefore") or ""),
+                "not_after": not_after,
+                "issuer": str(detail.get("Issuer") or "unknown"),
+                "subject": str(detail.get("Subject") or "unknown"),
+            },
+            "evidence": (f"ACM certificate for {detail.get('DomainName')}: KeyAlgorithm "
+                         f"{detail.get('KeyAlgorithm')}, not_after {not_after}"),
+            "confidence": confidence,
+        }
+
+
+def elb_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
+    for balancer in reader.pages("elbv2", "describe_load_balancers", "LoadBalancers"):
+        name = balancer["LoadBalancerName"]
+        exposure = "internet" if balancer.get("Scheme") == "internet-facing" else "internal"
+        listeners = reader.pages("elbv2", "describe_listeners", "Listeners",
+                                 LoadBalancerArn=balancer["LoadBalancerArn"])
+        for item in listeners:
+            if item.get("Protocol") not in ("HTTPS", "TLS"):
+                continue
+            policy = str(item.get("SslPolicy") or "unknown")
+            # AWS: policies with PQ in the name offer hybrid ML-KEM key
+            # exchange alongside classical; the others are classical only.
+            hybrid = "-PQ-" in policy
+            draft = {
+                "asset": {"type": "tls_endpoint", "name": f"{name}:{item['Port']}",
+                          "environment": "aws",
+                          "location": f"{prefix}/elb/{name}/listener/{item['Port']}/key-exchange"},
+                "crypto": {"function": "key_exchange",
+                           "algorithm": "X25519MLKEM768" if hybrid else "ECDH",
+                           "key_size": None, "protocol": "TLS"},
+                "evidence": (
+                    f"listener {item['Port']} of load balancer {name} uses security policy "
+                    f"{policy}, which " + ("offers hybrid ML-KEM key exchange"
+                                           if hybrid else "offers classical key exchange only")
+                    + "; inferred from the policy, no handshake observed"),
+                "confidence": "medium",
+                "enrichment": {"exposure": exposure,
+                               "sources": ["exposure: load balancer scheme"]},
+            }
+            certificates = [c["CertificateArn"] for c in item.get("Certificates", [])
+                            if ":acm:" in c.get("CertificateArn", "")]
+            if certificates:
+                draft["relations"] = [
+                    {"type": "uses", "target": _certificate_location(prefix, arn)}
+                    for arn in certificates]
+            yield draft
+
+
 class AwsCollector:
     name = "aws"
     scope_kind = "aws"
@@ -165,6 +264,8 @@ class AwsCollector:
                 )
             prefix = f"aws/{target['account']}/{target['region']}"
             yield from kms_drafts(reader, prefix)
+            yield from acm_drafts(reader, prefix)
+            yield from elb_drafts(reader, prefix)
 
 
 register(AwsCollector())

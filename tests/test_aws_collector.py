@@ -208,3 +208,145 @@ def test_the_collector_is_registered():
     from pqc.collectors.base import get
 
     assert get("aws").scope_kind == "aws"
+
+
+
+
+def self_signed(common_name="shop.lab", curve=False):
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+    from cryptography.x509.oid import NameOID
+
+    key = (ec.generate_private_key(ec.SECP256R1()) if curve
+           else rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
+    start = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(7)
+            .not_valid_before(start).not_valid_after(start + datetime.timedelta(days=3650))
+            .sign(key, hashes.SHA256()))
+    pem = cert.public_bytes(serialization.Encoding.PEM)
+    private = key.private_bytes(serialization.Encoding.PEM,
+                                serialization.PrivateFormat.TraditionalOpenSSL,
+                                serialization.NoEncryption())
+    return pem, private
+
+
+def import_certificate(**kwargs):
+    pem, private = self_signed(**kwargs)
+    arn = client("acm").import_certificate(Certificate=pem, PrivateKey=private)["CertificateArn"]
+    return arn, pem, private
+
+
+def load_balancer(name="shop", scheme="internet-facing"):
+    ec2 = client("ec2")
+    vpc = ec2.create_vpc(CidrBlock="10.0.0.0/16")["Vpc"]["VpcId"]
+    subnets = [ec2.create_subnet(VpcId=vpc, CidrBlock=f"10.0.{n}.0/24",
+                                 AvailabilityZone=f"{REGION}{zone}")["Subnet"]["SubnetId"]
+               for n, zone in enumerate("ab")]
+    elb = client("elbv2")
+    arn = elb.create_load_balancer(Name=name, Subnets=subnets, Scheme=scheme,
+                                   Type="application")["LoadBalancers"][0]["LoadBalancerArn"]
+    group = elb.create_target_group(Name=f"{name}-tg", Protocol="HTTP", Port=80,
+                                    VpcId=vpc)["TargetGroups"][0]["TargetGroupArn"]
+    return arn, group
+
+
+def listener(balancer, group, port, policy=None, certificate=None, protocol="HTTPS"):
+    kwargs = {"LoadBalancerArn": balancer, "Protocol": protocol, "Port": port,
+              "DefaultActions": [{"Type": "forward", "TargetGroupArn": group}]}
+    if policy:
+        kwargs.update(SslPolicy=policy, Certificates=[{"CertificateArn": certificate}])
+    client("elbv2").create_listener(**kwargs)
+
+
+def test_a_certificate_is_reported_with_its_key_type_and_dates(cloud):
+    arn, pem, private = import_certificate()
+    ident = arn.rsplit("/", 1)[-1]
+    (draft,) = collect()
+    assert draft["asset"] == {"type": "tls_certificate", "name": "shop.lab",
+                              "environment": "aws",
+                              "location": f"{PREFIX}/acm/certificate/{ident}"}
+    assert draft["crypto"] == {"function": "signature", "algorithm": "RSA",
+                               "key_size": 2048, "protocol": None}
+    assert draft["certificate"]["not_before"] == "2026-01-01"
+    assert draft["certificate"]["not_after"] == "2035-12-30"
+    assert "shop.lab" in draft["certificate"]["subject"]
+    assert draft["confidence"] == "high"
+    text = json.dumps(draft)
+    assert "BEGIN" not in text and pem.decode().splitlines()[1] not in text
+    assert private.decode().splitlines()[1] not in text
+
+
+def test_an_elliptic_curve_certificate_is_read_too(cloud):
+    import_certificate(curve=True)
+    (draft,) = collect()
+    assert (draft["crypto"]["algorithm"], draft["crypto"]["key_size"]) == ("ECDSA", 256)
+
+
+@pytest.mark.parametrize(
+    "key_algorithm,expected",
+    [("RSA_2048", ("RSA", 2048, "high")), ("RSA-4096", ("RSA", 4096, "high")),
+     ("EC_prime256v1", ("ECDSA", 256, "high")), ("EC-secp384r1", ("ECDSA", 384, "high")),
+     ("EC_secp521r1", ("ECDSA", 521, "high")), ("ML_DSA_65", ("ML_DSA_65", None, "low")),
+     (None, ("unknown", None, "low"))],
+)
+def test_certificate_key_types_map_and_unknown_ones_are_kept(key_algorithm, expected):
+    assert aws.certificate_key(key_algorithm) == expected
+
+
+def test_listeners_report_key_exchange_from_their_security_policy(cloud):
+    arn, _, _ = import_certificate()
+    ident = arn.rsplit("/", 1)[-1]
+    balancer, group = load_balancer()
+    listener(balancer, group, 443, "ELBSecurityPolicy-2016-08", arn)
+    listener(balancer, group, 8443, "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09", arn)
+    listener(balancer, group, 80, protocol="HTTP")
+    drafts = by_location(collect())
+    classical = drafts[f"{PREFIX}/elb/shop/listener/443/key-exchange"]
+    hybrid = drafts[f"{PREFIX}/elb/shop/listener/8443/key-exchange"]
+    assert f"{PREFIX}/elb/shop/listener/80/key-exchange" not in drafts
+    assert classical["crypto"] == {"function": "key_exchange", "algorithm": "ECDH",
+                                   "key_size": None, "protocol": "TLS"}
+    assert hybrid["crypto"]["algorithm"] == "X25519MLKEM768"
+    for draft, policy in ((classical, "ELBSecurityPolicy-2016-08"),
+                          (hybrid, "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09")):
+        assert draft["asset"]["type"] == "tls_endpoint"
+        assert policy in draft["evidence"] and draft["confidence"] == "medium"
+        assert draft["enrichment"] == {"exposure": "internet",
+                                       "sources": ["exposure: load balancer scheme"]}
+        assert draft["relations"] == [
+            {"type": "uses", "target": f"{PREFIX}/acm/certificate/{ident}"}]
+
+
+def test_an_internal_load_balancer_is_internal(cloud):
+    arn, _, _ = import_certificate()
+    balancer, group = load_balancer(name="back", scheme="internal")
+    listener(balancer, group, 443, "ELBSecurityPolicy-2016-08", arn)
+    drafts = by_location(collect())
+    draft = drafts[f"{PREFIX}/elb/back/listener/443/key-exchange"]
+    assert draft["enrichment"]["exposure"] == "internal"
+
+
+def test_the_engine_classifies_and_ranks_aws_findings_with_no_other_change(cloud):
+    from pqc.engine import run
+    from pqc.policy import load_policy
+    from pqc.scoring import rank, score_findings
+
+    kms = client("kms")
+    kms.create_key(KeySpec="RSA_2048", KeyUsage="ENCRYPT_DECRYPT")
+    arn, _, _ = import_certificate()
+    balancer, group = load_balancer()
+    listener(balancer, group, 443, "ELBSecurityPolicy-2016-08", arn)
+    listener(balancer, group, 8443, "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09", arn)
+    policy = load_policy("nist")
+    result = run(engagement(), policy)
+    assert result.ok, result.surfaces
+    by_risk = sorted(f.crypto.quantum_risk for f in result.findings)
+    assert by_risk == ["hndl", "hndl", "hybrid", "signature"]
+    top = rank(score_findings(result.findings, policy))[0]
+    assert top.asset.location.endswith("/elb/shop/listener/443/key-exchange")
+    assert top.score == 100.0 and "exposure" not in top.score_detail.assumed

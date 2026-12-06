@@ -32,6 +32,10 @@ Build a reference implementation of post-quantum cryptography (PQC) discovery, p
 
 The split of responsibilities is the design. Anything that produces a number or a pass/fail is code. The model is used only where judgment over unstructured context is needed, and its output is always validated by code.
 
+### Model-off workflow
+
+![The customer runner collects evidence and ranks findings. A security or PKI lead chooses a migration, and the service owner tests the change and reruns the same scope.](assets/pqc-discovery-architecture.png)
+
 ## Engagements
 
 An engagement is one client estate, described by one file. The lab is the first engagement.

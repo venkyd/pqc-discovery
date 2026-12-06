@@ -138,3 +138,29 @@ def test_library_finding_becomes_a_library_component():
     assert props(component)["pqc:quantum_risk"] == "no_pqc_support"
     assert props(component)["pqc:library"] == "OpenSSL"
     assert JsonStrictValidator(SchemaVersion.V1_6).validate_str(json.dumps(doc)) is None
+
+
+
+
+def test_a_triaged_finding_carries_its_original_id():
+    record = finding_dict(
+        collector="code", location="repo/payments/vault.py#dynamic-crypto-import-1",
+        function="key_generation", algorithm="ECDSA", key_size=256, quantum_risk="hndl",
+        policy_rule="nist/classical-key-establishment", asset_type="source_code",
+        triage={"verdict": "true_positive", "original_id": "code:000000000000",
+                "original_algorithm": "unknown"},
+    )
+    component = build_cbom([Finding.model_validate(record)], "run-1")["components"][0]
+    assert props(component)["pqc:original_id"] == "code:000000000000"
+
+
+def test_an_untriaged_or_unrenamed_finding_has_no_original_id():
+    plain = finding_dict()
+    marked = finding_dict(
+        location="tls/localhost:8443/cert/1",
+        triage={"verdict": "false_positive", "original_id": "", "original_algorithm": "RSA"},
+    )
+    marked["triage"]["original_id"] = marked["id"]
+    for record in (plain, marked):
+        component = build_cbom([Finding.model_validate(record)], "run-1")["components"][0]
+        assert "pqc:original_id" not in props(component)

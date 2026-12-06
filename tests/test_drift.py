@@ -1,0 +1,238 @@
+import json
+
+import pytest
+from cyclonedx.schema import SchemaVersion
+from cyclonedx.validation.json import JsonStrictValidator
+
+from pqc.cbom import build_cbom
+from pqc.drift import (
+    FAILING_RISKS,
+    DriftError,
+    compare,
+    entries,
+    load_cbom,
+    load_surfaces,
+    merge_baseline,
+)
+from pqc.finding import Finding
+from tests.helpers import finding_dict
+
+CERT = finding_dict()
+KEX = finding_dict(
+    location="tls/a:443/key-exchange", function="key_exchange", algorithm="X25519",
+    key_size=None, quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
+    asset_type="tls_endpoint",
+)
+HYBRID = finding_dict(
+    location="tls/b:443/key-exchange", function="key_exchange", algorithm="X25519MLKEM768",
+    key_size=None, quantum_risk="hybrid", policy_rule="nist/hybrid-key-establishment",
+    asset_type="tls_endpoint",
+)
+KEYGEN = finding_dict(
+    collector="code", location="repo/app/keys.py#rsa-keygen-1", function="key_generation",
+    quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
+    asset_type="source_code",
+)
+MD5 = finding_dict(
+    collector="code", location="repo/app/digest.py#md5-1", function="hash", algorithm="MD5",
+    key_size=None, quantum_risk="weakened", policy_rule="nist/weak-symmetric",
+    asset_type="source_code",
+)
+WRAPPED = finding_dict(
+    collector="code", location="repo/app/vault.py#dynamic-crypto-import-1",
+    function="unknown", algorithm="unknown", key_size=None, quantum_risk="unknown",
+    policy_rule="nist/unmatched", asset_type="source_code", confidence="low",
+)
+RESOLVED = finding_dict(
+    collector="code", location="repo/app/vault.py#dynamic-crypto-import-1",
+    function="key_generation", algorithm="ECDSA", key_size=256, quantum_risk="hndl",
+    policy_rule="nist/classical-key-establishment", asset_type="source_code",
+    confidence="medium",
+    triage={"verdict": "true_positive", "original_id": WRAPPED["id"],
+            "original_algorithm": "unknown"},
+)
+BOTH = [("tls", "ok"), ("code", "ok")]
+
+
+def cbom(*records):
+    return build_cbom([Finding.model_validate(r) for r in records], "run-1")
+
+
+def surfaces(pairs=BOTH):
+    return [{"collector": c, "target": f"{c}-target", "status": s} for c, s in pairs]
+
+
+def ids(group):
+    return [entry.id for entry in group]
+
+
+def test_the_failing_risks_are_the_two_the_design_names():
+    assert FAILING_RISKS == ("hndl", "signature")
+
+
+def test_the_same_findings_are_no_drift():
+    drift = compare(cbom(CERT, KEYGEN), cbom(CERT, KEYGEN), surfaces())
+    assert (drift.added, drift.removed, drift.not_compared) == ([], [], {})
+    assert not drift.changed and drift.blocking == [] and drift.other == []
+
+
+def test_a_new_finding_at_quantum_risk_blocks():
+    drift = compare(cbom(CERT), cbom(CERT, KEYGEN, KEX), surfaces())
+    assert sorted(ids(drift.blocking)) == sorted([KEYGEN["id"], KEX["id"]])
+    assert drift.other == [] and drift.changed
+    entry = next(e for e in drift.added if e.id == KEYGEN["id"])
+    assert (entry.collector, entry.location, entry.name, entry.risk) == (
+        "code", "repo/app/keys.py#rsa-keygen-1", "RSA-2048", "hndl")
+
+
+@pytest.mark.parametrize("record", [HYBRID, MD5, WRAPPED], ids=["hybrid", "weakened", "unknown"])
+def test_a_new_finding_of_another_kind_is_listed_and_does_not_block(record):
+    drift = compare(cbom(CERT), cbom(CERT, record), surfaces())
+    assert ids(drift.other) == [record["id"]]
+    assert drift.blocking == [] and drift.changed
+
+
+def test_findings_already_in_the_baseline_never_block():
+    drift = compare(cbom(CERT, KEX, KEYGEN), cbom(CERT, KEX, KEYGEN), surfaces())
+    assert drift.blocking == []
+
+
+def test_a_finding_that_is_gone_is_listed_as_removed():
+    drift = compare(cbom(CERT, KEYGEN), cbom(CERT), surfaces())
+    assert ids(drift.removed) == [KEYGEN["id"]]
+    assert drift.added == [] and drift.changed and drift.blocking == []
+
+
+def test_a_collector_that_did_not_run_is_not_compared():
+    drift = compare(cbom(CERT, KEX, KEYGEN), cbom(KEYGEN), surfaces([("code", "ok")]))
+    assert drift.removed == [] and drift.added == []
+    assert drift.not_compared == {"tls": "not run"}
+    assert not drift.changed
+
+
+def test_a_collector_with_a_failed_surface_is_not_judged_for_removals():
+    pairs = [("tls", "ok"), ("tls", "failed"), ("code", "ok")]
+    drift = compare(cbom(CERT, KEX, KEYGEN), cbom(KEX, HYBRID), surfaces(pairs))
+    assert ids(drift.removed) == [KEYGEN["id"]]
+    assert ids(drift.added) == [HYBRID["id"]]
+    assert drift.not_compared == {"tls": "a surface failed"}
+
+
+def test_a_model_off_run_matches_a_baseline_made_with_the_model_on():
+    drift = compare(cbom(RESOLVED), cbom(WRAPPED), surfaces([("code", "ok")]))
+    assert (drift.added, drift.removed) == ([], [])
+
+
+def test_a_triage_result_that_reveals_a_risk_is_reported():
+    drift = compare(cbom(WRAPPED), cbom(RESOLVED), surfaces([("code", "ok")]))
+    assert ids(drift.blocking) == [RESOLVED["id"]]
+    assert ids(drift.removed) == [WRAPPED["id"]]
+
+
+def test_added_findings_are_ordered_blocking_first_then_by_location():
+    drift = compare(cbom(), cbom(HYBRID, KEYGEN, KEX, MD5), surfaces())
+    assert ids(drift.added) == [KEYGEN["id"], KEX["id"], MD5["id"], HYBRID["id"]]
+
+
+@pytest.mark.parametrize(
+    "document",
+    [None, [], {}, {"bomFormat": "SPDX", "components": []},
+     {"bomFormat": "CycloneDX"}, {"bomFormat": "CycloneDX", "components": {}}],
+)
+def test_something_that_is_not_a_cbom_is_refused(document):
+    with pytest.raises(DriftError, match="is not a CycloneDX CBOM"):
+        entries(document, "the baseline")
+
+
+@pytest.mark.parametrize(
+    "component",
+    ["text", {}, {"bom-ref": "x"}, {"bom-ref": "x", "properties": "p"},
+     {"bom-ref": "", "properties": [{"name": "pqc:collector", "value": "tls"},
+                                    {"name": "pqc:quantum_risk", "value": "hndl"}]},
+     {"bom-ref": "x", "properties": [{"name": "pqc:collector", "value": "tls"}]},
+     {"bom-ref": 7, "properties": [{"name": "pqc:collector", "value": "tls"},
+                                   {"name": "pqc:quantum_risk", "value": "hndl"}]}],
+)
+def test_a_component_this_tool_did_not_write_is_refused(component):
+    with pytest.raises(DriftError, match="was not written by pqc run"):
+        entries({"bomFormat": "CycloneDX", "components": [component]}, "the baseline")
+
+
+def test_a_component_without_a_location_still_reads():
+    document = cbom(CERT)
+    del document["components"][0]["evidence"]
+    assert entries(document)[0].location == ""
+
+
+def test_load_cbom_reads_a_file_and_refuses_bad_ones(tmp_path):
+    good = tmp_path / "cbom.json"
+    good.write_text(json.dumps(cbom(CERT)))
+    assert load_cbom(good)["components"][0]["bom-ref"] == CERT["id"]
+    with pytest.raises(DriftError, match="cannot read"):
+        load_cbom(tmp_path / "absent.json")
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json")
+    with pytest.raises(DriftError, match="is not JSON"):
+        load_cbom(bad)
+    bad.write_text(json.dumps({"hello": "world"}))
+    with pytest.raises(DriftError, match="is not a CycloneDX CBOM"):
+        load_cbom(bad)
+
+
+def test_load_surfaces_reads_run_json_and_refuses_bad_ones(tmp_path):
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps({"run_id": "r", "ok": True, "surfaces": surfaces()}))
+    assert [s["collector"] for s in load_surfaces(path)] == ["tls", "code"]
+    with pytest.raises(DriftError, match="cannot read"):
+        load_surfaces(tmp_path / "absent.json")
+    path.write_text("{not json")
+    with pytest.raises(DriftError, match="is not JSON"):
+        load_surfaces(path)
+    for text in ("[]", json.dumps({"surfaces": "x"}),
+                 json.dumps({"surfaces": [{"collector": "tls"}]}),
+                 json.dumps({"surfaces": [{"collector": 1, "status": "ok"}]})):
+        path.write_text(text)
+        with pytest.raises(DriftError, match="is not a run record"):
+            load_surfaces(path)
+
+
+def refs(document):
+    return [c["bom-ref"] for c in document["components"]]
+
+
+def test_the_first_baseline_is_the_run():
+    merged = merge_baseline(None, cbom(KEYGEN, CERT), surfaces())
+    assert refs(merged) == sorted([KEYGEN["id"], CERT["id"]])
+    assert merged["bomFormat"] == "CycloneDX" and merged["specVersion"] == "1.6"
+
+
+def test_accepting_a_partial_run_keeps_what_was_not_run():
+    merged = merge_baseline(cbom(CERT, KEX, KEYGEN), cbom(MD5), surfaces([("code", "ok")]))
+    assert refs(merged) == sorted([CERT["id"], KEX["id"], MD5["id"]])
+
+
+def test_accepting_replaces_what_the_run_examined():
+    merged = merge_baseline(cbom(CERT, KEYGEN), cbom(KEX, KEYGEN), surfaces())
+    assert refs(merged) == sorted([KEX["id"], KEYGEN["id"]])
+
+
+def test_a_run_with_a_failed_surface_is_not_accepted():
+    pairs = [("tls", "failed"), ("code", "ok")]
+    with pytest.raises(DriftError, match="did not examine every surface \\(tls\\)"):
+        merge_baseline(cbom(CERT), cbom(KEYGEN), surfaces(pairs))
+
+
+def test_a_merged_baseline_is_stable_and_valid():
+    first = merge_baseline(cbom(CERT, KEX), cbom(KEYGEN), surfaces([("code", "ok")]))
+    again = merge_baseline(first, cbom(KEYGEN), surfaces([("code", "ok")]))
+    assert first == again
+    assert first["serialNumber"].startswith("urn:uuid:")
+    other = merge_baseline(first, cbom(MD5), surfaces([("code", "ok")]))
+    assert other["serialNumber"] != first["serialNumber"]
+    errors = JsonStrictValidator(SchemaVersion.V1_6).validate_str(json.dumps(first))
+    assert errors is None, errors
+
+
+def test_merging_refuses_a_baseline_it_cannot_read():
+    with pytest.raises(DriftError, match="is not a CycloneDX CBOM"):
+        merge_baseline({"hello": "world"}, cbom(KEYGEN), surfaces())

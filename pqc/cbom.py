@@ -36,6 +36,8 @@ def _properties(finding: Finding) -> list[dict]:
         values["pqc:key_size"] = str(crypto.key_size)
     if finding.library:
         values["pqc:library"] = finding.library.name
+    if finding.triage and finding.triage.original_id != finding.id:
+        values["pqc:original_id"] = finding.triage.original_id
     return [{"name": name, "value": value} for name, value in values.items()]
 
 

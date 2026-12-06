@@ -177,3 +177,116 @@ def test_kickoff_turns_the_model_off_when_data_may_not_leave(kickoff):
     import yaml
 
     assert yaml.safe_load(kickoff["engagement_yaml"])["model_mode"] == "off"
+
+
+
+
+PLAN_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["phases", "to_confirm"],
+    "properties": {
+        "phases": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["name", "goal", "items"],
+            "properties": {
+                "name": {"type": "string"}, "goal": {"type": "string"},
+                "items": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["id", "pattern", "action"],
+                    "properties": {"id": {"type": "string"}, "pattern": {"type": "string"},
+                                   "action": {"type": "string"}}}}}}},
+        "to_confirm": {"type": "array", "items": {"type": "string"}},
+    },
+}
+
+
+def plan_backlog():
+    kex = finding_dict(
+        location="tls/shop.example:443/key-exchange", function="key_exchange",
+        algorithm="X25519", key_size=None, quantum_risk="hndl",
+        policy_rule="nist/classical-key-establishment", asset_type="tls_endpoint",
+        enrichment={"exposure": "internet"})
+    cert = finding_dict(
+        location="tls/shop.example:443/cert/0",
+        certificate={"not_before": "2026-01-01", "not_after": "2036-01-01",
+                     "issuer": "CN=x", "subject": "CN=x"})
+    keygen = finding_dict(
+        collector="code", location="repo/payments/keys.py#rsa-keygen-1",
+        function="key_generation", quantum_risk="hndl",
+        policy_rule="nist/classical-key-establishment", asset_type="source_code")
+    jwt = finding_dict(
+        collector="code", location="repo/auth/tokens.js#jwt-sign-1", algorithm="ECDSA",
+        key_size=256, asset_type="source_code")
+    library = finding_dict(
+        collector="k8s", location="cluster/lab/ns/shop/image/shop#openssl",
+        function="library", algorithm="OpenSSL", key_size=None, quantum_risk="no_pqc_support",
+        policy_rule="nist/openssl-pqc-since-3.5", asset_type="library",
+        library={"name": "OpenSSL", "version": "3.0.2", "package": "libssl3"})
+    appliance = finding_dict(
+        location="tls/vpn.example:443/key-exchange", function="key_exchange",
+        algorithm="ECDH", key_size=256, quantum_risk="hndl",
+        policy_rule="nist/classical-key-establishment", asset_type="tls_endpoint",
+        enrichment={"exposure": "internet", "changeability": "vendor"})
+    opaque = finding_dict(
+        collector="code", location="repo/payments/vault.py#dynamic-crypto-import-1",
+        function="unknown", algorithm="unknown", key_size=None, quantum_risk="unknown",
+        policy_rule="nist/unmatched", asset_type="source_code")
+    records = [Finding.model_validate(r)
+               for r in (kex, cert, keygen, jwt, library, appliance, opaque)]
+    return backlog(score_findings(records, load_policy("nist")))
+
+
+@pytest.fixture(scope="module")
+def plan(session):
+    from pqc.agents import AgentCall
+
+    items = plan_backlog()
+    facts = [{"rank": n, "id": f.id, "score": f.score, "effort": f.score_detail.effort,
+              "quantum_risk": f.crypto.quantum_risk, "function": f.crypto.function,
+              "algorithm": f.crypto.algorithm, "location": f.asset.location,
+              "exposure": f.enrichment.exposure, "changeability": f.enrichment.changeability}
+             for n, f in enumerate(items, 1)]
+    prompt = ("Tier: medium. Your working directory is the blueprint.\n"
+              "Ranked backlog:\n" + json.dumps(facts, indent=1) + "\nWrite the phased plan.")
+    output = session[0](AgentCall(skill="pqc-migration-plan", prompt=prompt, schema=PLAN_SCHEMA,
+                                  roots=(Path("blueprint"),), label="plan"))
+    print(json.dumps(output, indent=1))
+    return items, output
+
+
+def pattern_slugs():
+    import re
+
+    text = Path("blueprint/remediation-patterns.md").read_text()
+    return set(re.findall(r"^## ([a-z-]+): ", text, re.M))
+
+
+def test_the_plan_places_every_backlog_item_exactly_once(plan):
+    items, output = plan
+    placed = [item["id"] for phase in output["phases"] for item in phase["items"]]
+    assert sorted(placed) == sorted(f.id for f in items)
+    assert 2 <= len(output["phases"]) <= 4
+    assert all(phase["items"] for phase in output["phases"]), "a phase with no items"
+
+
+def test_the_plan_uses_only_the_blueprints_patterns_and_fits_them_to_the_finding(plan):
+    items, output = plan
+    by_id = {item["id"]: item for phase in output["phases"] for item in phase["items"]}
+    assert {item["pattern"] for item in by_id.values()} <= pattern_slugs()
+    wanted = {"tls/shop.example:443/key-exchange": "tls-key-exchange",
+              "cluster/lab/ns/shop/image/shop#openssl": "library-upgrade",
+              "repo/auth/tokens.js#jwt-sign-1": "code-signing",
+              "tls/vpn.example:443/key-exchange": "vendor-controlled",
+              "repo/payments/vault.py#dynamic-crypto-import-1": "needs-triage"}
+    for finding in items:
+        if finding.asset.location in wanted:
+            assert by_id[finding.id]["pattern"] == wanted[finding.asset.location]
+
+
+def test_the_plan_puts_exposed_key_exchange_and_blocking_libraries_first(plan):
+    items, output = plan
+    phase_of = {item["id"]: n for n, phase in enumerate(output["phases"])
+                for item in phase["items"]}
+    by_location = {f.asset.location: f.id for f in items}
+    assert phase_of[by_location["tls/shop.example:443/key-exchange"]] == 0
+    assert phase_of[by_location["cluster/lab/ns/shop/image/shop#openssl"]] == 0
+    assert phase_of[by_location["tls/shop.example:443/cert/0"]] >= 1

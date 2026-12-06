@@ -1,0 +1,59 @@
+# Engagement kit
+
+What a consultant brings to an engagement and leaves behind: the kickoff
+agenda, the deliverables, the shape of the readout, and the handover of the
+drift check.
+
+## Kickoff agenda
+
+1. **Sponsor and owner.** Who sponsors the work, and who will own the backlog.
+2. **Scope walk.** Go through the targets one by one, then run `pqc validate`
+   together and read its list aloud.
+3. **Authorisation.** Who signs for each target, and by when.
+4. **Data rules.** Whether estate metadata may go to an external model. The
+   answer sets `model_mode`.
+5. **Dates.** The first run, the readout, and the first planning session.
+
+The `pqc-engagement` skill turns the notes from this meeting into the
+engagement file.
+
+## Deliverables
+
+Outputs are written to an `out` directory next to the engagement file.
+
+| Deliverable | File | Who receives it |
+| --- | --- | --- |
+| Engagement file | `engagement.yaml` | The sponsor, with the sign-off |
+| Cryptographic bill of materials | `out/cbom.json` (CycloneDX 1.6) | Security architecture; any tool that reads CycloneDX |
+| Ranked report | `out/report.md` | The backlog owner |
+| Issue drafts | `out/issues/` | The owning teams, after review |
+| Baseline | `baseline/cbom.json` | The repository, committed |
+| Phased plan | Written with the `pqc-migration-plan` skill | The backlog owner and each team |
+
+## Readout structure
+
+1. **Coverage first.** What was examined and what was not. A reader should know
+   the limits before the findings.
+2. **The top of the backlog, with evidence.** Each item with where it is, what
+   was observed, and why it ranks where it does.
+3. **Assumptions.** Which rankings rest on defaults, and what input would
+   replace each one.
+4. **The plan.** Phases, owners, and the first change to make.
+
+## Handing over the drift check
+
+1. Copy `.github/workflows/discover.yml` into the client's repository and point
+   it at their engagement file.
+2. Commit the baseline made with `pqc drift --accept`.
+3. Name who reviews the `needs-review` issues the nightly run opens.
+4. Show how a change is accepted: the pull request that changes cryptography
+   also updates the baseline, with `pqc drift --accept`, and `--prune` when a
+   finding was removed on purpose.
+
+## Skills
+
+| Skill | When to use it |
+| --- | --- |
+| `pqc-engagement` | At kickoff, to turn notes into an engagement file that leaves out what is not owned or authorised |
+| `pqc-migration-plan` | After ranking, to turn the backlog into phases using the remediation patterns |
+| `pqc-add-collector` | When the estate has a surface the tool does not read yet |

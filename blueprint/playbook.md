@@ -1,0 +1,86 @@
+# Playbook
+
+Two dates set the pace. NIST IR 8547 sets out the transition: classical
+public-key algorithms (RSA, elliptic-curve and Diffie-Hellman) are deprecated
+after 2030 and disallowed after 2035. The replacements are standards already:
+FIPS 203 (ML-KEM) for key establishment, FIPS 204 (ML-DSA) and FIPS 205
+(SLH-DSA) for signatures.
+
+Key exchange comes first. Traffic protected by a classical key exchange can be
+recorded today and decrypted once a large quantum computer exists (harvest now,
+decrypt later), so that exposure has already started. A classical signature is
+only at risk once such a computer exists. The policy file reflects this: `hndl`
+carries the highest weight, `signature` the next.
+
+The work runs in six phases. Each has an entry condition, the work, and an exit
+condition. Do not start a phase whose entry condition is not met: a run over an
+unsigned scope, or a plan made from an incomplete run, has to be redone.
+
+## 1. Scope and authorise
+
+**Entry:** A sponsor, and a named owner for the backlog that will come out.
+
+**Do:** Write the engagement file with the `pqc-engagement` skill. List every
+target: repositories, endpoints, directory servers, clusters. Get written
+sign-off for each target from the person who can authorise examining it. Decide
+`model_mode`, which depends on whether estate metadata may go to an external
+model. Run `pqc validate` and attach its output to the sign-off, so that what
+was authorised and what will be contacted are the same list.
+
+**Exit:** A validated engagement file in which every target has an authoriser.
+
+## 2. Discover
+
+**Entry:** A signed-off scope and read-only credentials for it.
+
+**Do:** Run `pqc run`. Read the coverage table in the report before anything
+else. A surface that failed was not examined, so fix it and run again before
+trusting the result.
+
+**Exit:** Every surface was examined (`pqc run` exits 0) and the CBOM is written.
+
+## 3. Enrich and rank
+
+**Entry:** A complete run.
+
+**Do:** Supply what cannot be observed. Exposure is declared in the engagement
+file, because a probe cannot tell whether an endpoint faces the internet.
+Review the report's "Needs triage", "Resolved by triage" and "Dismissed by
+triage" sections: a model proposed those, and a person confirms them. For the
+top items, replace assumed inputs with real ones; the "Assumed" column says
+which rankings rest on defaults.
+
+**Exit:** A ranked backlog whose top items rest on no assumptions.
+
+## 4. Plan
+
+**Entry:** A ranked backlog with owners.
+
+**Do:** Group the backlog by remediation pattern with the `pqc-migration-plan`
+skill. Put hybrid key exchange on exposed endpoints first, and library upgrades
+that block other work alongside it. Agree each phase with its owners. Record
+the accepted starting state with `pqc drift --accept` and commit the baseline.
+
+**Exit:** A phased plan that each owner has agreed, and a committed baseline.
+
+## 5. Migrate
+
+**Entry:** An agreed plan.
+
+**Do:** Work the phases. After each change, run `pqc run` again and compare
+with `pqc drift`. Accept the new state into the baseline in the same pull
+request as the change, so the baseline always describes what was agreed.
+
+**Exit:** Each phase's findings are gone from the backlog, or accepted with a
+written reason.
+
+## 6. Keep current
+
+**Entry:** A committed baseline.
+
+**Do:** Keep the pull-request check and the nightly run on. Review each
+`needs-review` issue the nightly run opens. Run discovery again when the scope
+changes: a new repository, endpoint or cluster.
+
+**Exit:** This phase does not end. Its test is that new cryptography at risk
+cannot merge unnoticed.

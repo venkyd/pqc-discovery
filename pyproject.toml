@@ -23,6 +23,8 @@ pqc = "pqc.cli:main"
 [dependency-groups]
 dev = [
   "pytest>=8",
+  "ruff>=0.17",
+  "pre-commit>=4",
   "claude-agent-sdk>=0.2.190",
   "cyclonedx-python-lib[json-validation]>=8",
   "moto[acm,ec2,elbv2,kms,server,sts]>=5.1",
@@ -44,3 +46,21 @@ markers = [
   "semgrep: runs the real semgrep binary",
   "model: calls a model through the Claude Agent SDK (costs money)",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# The lab holds deliberately weak sample code that the collectors scan. Leave it as written.
+extend-exclude = ["lab"]
+
+[tool.ruff.lint]
+# Errors, unused code, import order, likely bugs, modern syntax, security.
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = [
+  "E501",  # line length is the formatter's job; long strings stay readable
+  "S603",  # collectors run semgrep, kubectl and openssl with argument lists, never a shell
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]  # tests assert, use fixed fake secrets and run subprocesses
+"pqc/graph.py" = ["S608"]  # one query interpolates a module constant; user input is bound

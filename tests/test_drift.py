@@ -19,37 +19,67 @@ from tests.helpers import finding_dict
 
 CERT = finding_dict()
 KEX = finding_dict(
-    location="tls/a:443/key-exchange", function="key_exchange", algorithm="X25519",
-    key_size=None, quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
+    location="tls/a:443/key-exchange",
+    function="key_exchange",
+    algorithm="X25519",
+    key_size=None,
+    quantum_risk="hndl",
+    policy_rule="nist/classical-key-establishment",
     asset_type="tls_endpoint",
 )
 HYBRID = finding_dict(
-    location="tls/b:443/key-exchange", function="key_exchange", algorithm="X25519MLKEM768",
-    key_size=None, quantum_risk="hybrid", policy_rule="nist/hybrid-key-establishment",
+    location="tls/b:443/key-exchange",
+    function="key_exchange",
+    algorithm="X25519MLKEM768",
+    key_size=None,
+    quantum_risk="hybrid",
+    policy_rule="nist/hybrid-key-establishment",
     asset_type="tls_endpoint",
 )
 KEYGEN = finding_dict(
-    collector="code", location="repo/app/keys.py#rsa-keygen-1", function="key_generation",
-    quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
+    collector="code",
+    location="repo/app/keys.py#rsa-keygen-1",
+    function="key_generation",
+    quantum_risk="hndl",
+    policy_rule="nist/classical-key-establishment",
     asset_type="source_code",
 )
 MD5 = finding_dict(
-    collector="code", location="repo/app/digest.py#md5-1", function="hash", algorithm="MD5",
-    key_size=None, quantum_risk="weakened", policy_rule="nist/weak-symmetric",
+    collector="code",
+    location="repo/app/digest.py#md5-1",
+    function="hash",
+    algorithm="MD5",
+    key_size=None,
+    quantum_risk="weakened",
+    policy_rule="nist/weak-symmetric",
     asset_type="source_code",
 )
 WRAPPED = finding_dict(
-    collector="code", location="repo/app/vault.py#dynamic-crypto-import-1",
-    function="unknown", algorithm="unknown", key_size=None, quantum_risk="unknown",
-    policy_rule="nist/unmatched", asset_type="source_code", confidence="low",
+    collector="code",
+    location="repo/app/vault.py#dynamic-crypto-import-1",
+    function="unknown",
+    algorithm="unknown",
+    key_size=None,
+    quantum_risk="unknown",
+    policy_rule="nist/unmatched",
+    asset_type="source_code",
+    confidence="low",
 )
 RESOLVED = finding_dict(
-    collector="code", location="repo/app/vault.py#dynamic-crypto-import-1",
-    function="key_generation", algorithm="ECDSA", key_size=256, quantum_risk="hndl",
-    policy_rule="nist/classical-key-establishment", asset_type="source_code",
+    collector="code",
+    location="repo/app/vault.py#dynamic-crypto-import-1",
+    function="key_generation",
+    algorithm="ECDSA",
+    key_size=256,
+    quantum_risk="hndl",
+    policy_rule="nist/classical-key-establishment",
+    asset_type="source_code",
     confidence="medium",
-    triage={"verdict": "true_positive", "original_id": WRAPPED["id"],
-            "original_algorithm": "unknown"},
+    triage={
+        "verdict": "true_positive",
+        "original_id": WRAPPED["id"],
+        "original_algorithm": "unknown",
+    },
 )
 BOTH = [("tls", "ok"), ("code", "ok")]
 
@@ -82,7 +112,11 @@ def test_a_new_finding_at_quantum_risk_blocks():
     assert drift.other == [] and drift.changed
     entry = next(e for e in drift.added if e.id == KEYGEN["id"])
     assert (entry.collector, entry.location, entry.name, entry.risk) == (
-        "code", "repo/app/keys.py#rsa-keygen-1", "RSA-2048", "hndl")
+        "code",
+        "repo/app/keys.py#rsa-keygen-1",
+        "RSA-2048",
+        "hndl",
+    )
 
 
 @pytest.mark.parametrize("record", [HYBRID, MD5, WRAPPED], ids=["hybrid", "weakened", "unknown"])
@@ -136,8 +170,14 @@ def test_added_findings_are_ordered_blocking_first_then_by_location():
 
 @pytest.mark.parametrize(
     "document",
-    [None, [], {}, {"bomFormat": "SPDX", "components": []},
-     {"bomFormat": "CycloneDX"}, {"bomFormat": "CycloneDX", "components": {}}],
+    [
+        None,
+        [],
+        {},
+        {"bomFormat": "SPDX", "components": []},
+        {"bomFormat": "CycloneDX"},
+        {"bomFormat": "CycloneDX", "components": {}},
+    ],
 )
 def test_something_that_is_not_a_cbom_is_refused(document):
     with pytest.raises(DriftError, match="is not a CycloneDX CBOM"):
@@ -146,12 +186,27 @@ def test_something_that_is_not_a_cbom_is_refused(document):
 
 @pytest.mark.parametrize(
     "component",
-    ["text", {}, {"bom-ref": "x"}, {"bom-ref": "x", "properties": "p"},
-     {"bom-ref": "", "properties": [{"name": "pqc:collector", "value": "tls"},
-                                    {"name": "pqc:quantum_risk", "value": "hndl"}]},
-     {"bom-ref": "x", "properties": [{"name": "pqc:collector", "value": "tls"}]},
-     {"bom-ref": 7, "properties": [{"name": "pqc:collector", "value": "tls"},
-                                   {"name": "pqc:quantum_risk", "value": "hndl"}]}],
+    [
+        "text",
+        {},
+        {"bom-ref": "x"},
+        {"bom-ref": "x", "properties": "p"},
+        {
+            "bom-ref": "",
+            "properties": [
+                {"name": "pqc:collector", "value": "tls"},
+                {"name": "pqc:quantum_risk", "value": "hndl"},
+            ],
+        },
+        {"bom-ref": "x", "properties": [{"name": "pqc:collector", "value": "tls"}]},
+        {
+            "bom-ref": 7,
+            "properties": [
+                {"name": "pqc:collector", "value": "tls"},
+                {"name": "pqc:quantum_risk", "value": "hndl"},
+            ],
+        },
+    ],
 )
 def test_a_component_this_tool_did_not_write_is_refused(component):
     with pytest.raises(DriftError, match="was not written by pqc run"):
@@ -188,9 +243,12 @@ def test_load_surfaces_reads_run_json_and_refuses_bad_ones(tmp_path):
     path.write_text("{not json")
     with pytest.raises(DriftError, match="is not JSON"):
         load_surfaces(path)
-    for text in ("[]", json.dumps({"surfaces": "x"}),
-                 json.dumps({"surfaces": [{"collector": "tls"}]}),
-                 json.dumps({"surfaces": [{"collector": 1, "status": "ok"}]})):
+    for text in (
+        "[]",
+        json.dumps({"surfaces": "x"}),
+        json.dumps({"surfaces": [{"collector": "tls"}]}),
+        json.dumps({"surfaces": [{"collector": 1, "status": "ok"}]}),
+    ):
         path.write_text(text)
         with pytest.raises(DriftError, match="is not a run record"):
             load_surfaces(path)
@@ -238,8 +296,6 @@ def test_merging_refuses_a_baseline_it_cannot_read():
         merge_baseline({"hello": "world"}, cbom(KEYGEN), surfaces())
 
 
-
-
 def test_text_lines_group_the_differences():
     from pqc.drift import text_lines
 
@@ -250,23 +306,27 @@ def test_text_lines_group_the_differences():
     assert "RSA-2048" in lines[1] and "hndl" in lines[1]
     assert "new, other (1):" in lines and "no longer found (1):" in lines
     assert text_lines(compare(cbom(CERT), cbom(CERT), surfaces())) == [
-        "no differences from the baseline"]
+        "no differences from the baseline"
+    ]
 
 
 def test_text_lines_say_what_was_not_compared():
     from pqc.drift import text_lines
 
     drift = compare(cbom(CERT, KEYGEN), cbom(KEYGEN), surfaces([("code", "ok")]))
-    assert text_lines(drift) == ["no differences from the baseline",
-                                 "not compared: tls (not run)"]
+    assert text_lines(drift) == ["no differences from the baseline", "not compared: tls (not run)"]
 
 
 def hostile():
     from pqc.drift import Drift, Entry
 
-    entry = Entry(id="code:x\nPASS", collector="code",
-                  location="repo/a/[x](https://evil.example/y)\n<img src=x>.crt#cert-0",
-                  name="RSA`-2048|", risk="signature\x1b[2K")
+    entry = Entry(
+        id="code:x\nPASS",
+        collector="code",
+        location="repo/a/[x](https://evil.example/y)\n<img src=x>.crt#cert-0",
+        name="RSA`-2048|",
+        risk="signature\x1b[2K",
+    )
     return Drift(added=[entry], removed=[entry])
 
 
@@ -291,8 +351,9 @@ def test_the_markdown_report_escapes_what_it_shows():
 def test_the_markdown_report_states_the_result_and_how_to_accept():
     from pqc.drift import render
 
-    failing = render(compare(cbom(CERT), cbom(CERT, KEYGEN), surfaces()), "lab",
-                     "pqc drift e.yaml --accept")
+    failing = render(
+        compare(cbom(CERT), cbom(CERT, KEYGEN), surfaces()), "lab", "pqc drift e.yaml --accept"
+    )
     assert failing.startswith("## PQC drift: lab\n")
     assert "1 new finding at quantum risk" in failing
     assert "### New, at quantum risk" in failing and KEYGEN["id"] in failing
@@ -300,8 +361,9 @@ def test_the_markdown_report_states_the_result_and_how_to_accept():
     clean = render(compare(cbom(CERT), cbom(CERT), surfaces()), "lab", "x")
     assert "No differences from the baseline." in clean
     assert "###" not in clean and "--accept" not in clean
-    partial = render(compare(cbom(CERT, KEYGEN), cbom(KEYGEN), surfaces([("code", "ok")])),
-                     "lab", "x")
+    partial = render(
+        compare(cbom(CERT, KEYGEN), cbom(KEYGEN), surfaces([("code", "ok")])), "lab", "x"
+    )
     assert "Not compared: tls (not run)" in partial
 
 
@@ -322,8 +384,7 @@ def test_accepting_a_model_off_run_keeps_the_triaged_entry(prune):
 
 
 def test_pruning_keeps_collectors_that_did_not_run():
-    merged = merge_baseline(cbom(CERT, KEYGEN), cbom(MD5), surfaces([("code", "ok")]),
-                            prune=True)
+    merged = merge_baseline(cbom(CERT, KEYGEN), cbom(MD5), surfaces([("code", "ok")]), prune=True)
     assert refs(merged) == sorted([CERT["id"], MD5["id"]])
 
 
@@ -336,7 +397,9 @@ def test_a_baseline_that_is_not_text_is_refused(tmp_path):
 
 def noted():
     found = surfaces([("code", "ok")])
-    found[0]["notes"] = ["2 source files not scanned (Semgrep ignore rules): tests/[x](https://evil.example).py\nPASS"]
+    found[0]["notes"] = [
+        "2 source files not scanned (Semgrep ignore rules): tests/[x](https://evil.example).py\nPASS"
+    ]
     return found
 
 

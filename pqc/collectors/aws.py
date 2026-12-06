@@ -5,12 +5,13 @@ It reads metadata only. Before it reads anything it checks that the
 credentials belong to the account the engagement names. It can issue only the
 calls in READ_ONLY: none of them returns key material or changes anything.
 """
+
 from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timezone
-from typing import Iterable, Optional
+from collections.abc import Iterable
+from datetime import UTC, datetime
 
 import boto3
 import botocore.session
@@ -21,12 +22,18 @@ from pqc.collectors.base import CollectorError, register
 from pqc.engagement import Engagement
 
 # Every call this collector may issue. Anything else is refused in code.
-READ_ONLY = frozenset({
-    ("sts", "get_caller_identity"),
-    ("kms", "list_keys"), ("kms", "describe_key"), ("kms", "list_aliases"),
-    ("acm", "list_certificates"), ("acm", "describe_certificate"),
-    ("elbv2", "describe_load_balancers"), ("elbv2", "describe_listeners"),
-})
+READ_ONLY = frozenset(
+    {
+        ("sts", "get_caller_identity"),
+        ("kms", "list_keys"),
+        ("kms", "describe_key"),
+        ("kms", "list_aliases"),
+        ("acm", "list_certificates"),
+        ("acm", "describe_certificate"),
+        ("elbv2", "describe_load_balancers"),
+        ("elbv2", "describe_listeners"),
+    }
+)
 # A local emulator is sent these, never the caller's real credentials.
 EMULATOR_KEY = "testing"
 PAGE_SIZE = 100
@@ -68,12 +75,12 @@ class Reader:
             if self.endpoint:
                 # A session that ignores AWS_PROFILE, so nothing of the
                 # caller's real configuration reaches the emulator.
-                core = botocore.session.Session(
-                    session_vars={"profile": (None, None, None, None)}
-                )
+                core = botocore.session.Session(session_vars={"profile": (None, None, None, None)})
                 self.session = boto3.Session(
-                    botocore_session=core, region_name=target["region"],
-                    aws_access_key_id=EMULATOR_KEY, aws_secret_access_key=EMULATOR_KEY,
+                    botocore_session=core,
+                    region_name=target["region"],
+                    aws_access_key_id=EMULATOR_KEY,
+                    aws_secret_access_key=EMULATOR_KEY,
                 )
             else:
                 self.session = boto3.Session(
@@ -92,7 +99,8 @@ class Reader:
             try:
                 # Creating a client resolves credentials, which can fail.
                 self._clients[service] = self.session.client(
-                    service, endpoint_url=self.endpoint,
+                    service,
+                    endpoint_url=self.endpoint,
                     config=_CONFIG if self.endpoint else _REAL,
                 )
             except (BotoCoreError, ValueError) as exc:
@@ -118,13 +126,22 @@ class Reader:
 
 
 _RSA = {"RSA_2048": 2048, "RSA_3072": 3072, "RSA_4096": 4096}
-_ECC = {"ECC_NIST_P256": 256, "ECC_NIST_P384": 384, "ECC_NIST_P521": 521,
-        "ECC_SECG_P256K1": 256}
-_NAMED = {"ML_DSA_44": "ML-DSA-44", "ML_DSA_65": "ML-DSA-65", "ML_DSA_87": "ML-DSA-87",
-          "ML_KEM_512": "ML-KEM-512", "ML_KEM_768": "ML-KEM-768",
-          "ML_KEM_1024": "ML-KEM-1024", "ECC_NIST_EDWARDS25519": "Ed25519"}
-_USAGE = {"ENCRYPT_DECRYPT": "encryption", "SIGN_VERIFY": "signature",
-          "KEY_AGREEMENT": "key_exchange", "ENCAPSULATE_DECAPSULATE": "key_exchange"}
+_ECC = {"ECC_NIST_P256": 256, "ECC_NIST_P384": 384, "ECC_NIST_P521": 521, "ECC_SECG_P256K1": 256}
+_NAMED = {
+    "ML_DSA_44": "ML-DSA-44",
+    "ML_DSA_65": "ML-DSA-65",
+    "ML_DSA_87": "ML-DSA-87",
+    "ML_KEM_512": "ML-KEM-512",
+    "ML_KEM_768": "ML-KEM-768",
+    "ML_KEM_1024": "ML-KEM-1024",
+    "ECC_NIST_EDWARDS25519": "Ed25519",
+}
+_USAGE = {
+    "ENCRYPT_DECRYPT": "encryption",
+    "SIGN_VERIFY": "signature",
+    "KEY_AGREEMENT": "key_exchange",
+    "ENCAPSULATE_DECAPSULATE": "key_exchange",
+}
 
 
 def kms_crypto(metadata: dict) -> tuple[dict, str]:
@@ -141,8 +158,12 @@ def kms_crypto(metadata: dict) -> tuple[dict, str]:
         algorithm, size = _NAMED[spec], None
     else:
         algorithm, size, confidence = spec, None, "low"
-    return {"function": function, "algorithm": algorithm, "key_size": size,
-            "protocol": None}, confidence
+    return {
+        "function": function,
+        "algorithm": algorithm,
+        "key_size": size,
+        "protocol": None,
+    }, confidence
 
 
 def kms_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
@@ -158,8 +179,10 @@ def kms_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
             if getattr(exc, "code", None) != "AccessDeniedException":
                 raise
             # A key policy can deny this whatever the role allows.
-            log.warning("KMS key %s may not be described (access denied); it is not "
-                        "in the inventory", _text(key_id))
+            log.warning(
+                "KMS key %s may not be described (access denied); it is not in the inventory",
+                _text(key_id),
+            )
             continue
         spec = str(metadata.get("KeySpec", ""))
         if metadata.get("KeyManager") != "CUSTOMER":
@@ -170,11 +193,17 @@ def kms_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
             continue  # 256-bit symmetric and HMAC keys are not at quantum risk
         crypto, confidence = kms_crypto(metadata)
         yield {
-            "asset": {"type": "key", "name": aliases.get(key_id, key_id),
-                      "environment": "aws", "location": f"{prefix}/kms/key/{key_id}"},
+            "asset": {
+                "type": "key",
+                "name": aliases.get(key_id, key_id),
+                "environment": "aws",
+                "location": f"{prefix}/kms/key/{key_id}",
+            },
             "crypto": crypto,
-            "evidence": (f"KMS key {key_id}: KeySpec {spec}, KeyUsage "
-                         f"{metadata.get('KeyUsage')}, state {metadata.get('KeyState')}"),
+            "evidence": (
+                f"KMS key {key_id}: KeySpec {spec}, KeyUsage "
+                f"{metadata.get('KeyUsage')}, state {metadata.get('KeyState')}"
+            ),
             "confidence": confidence,
         }
 
@@ -185,10 +214,12 @@ def _acm_key_types(reader: Reader) -> list:
     not listed at all."""
     client = reader._client("acm", "list_certificates")
     return list(client.meta.service_model.shape_for("KeyAlgorithm").enum)
+
+
 _CURVES = {"prime256v1": 256, "secp384r1": 384, "secp521r1": 521}
 
 
-def certificate_key(key_algorithm: Optional[str]) -> tuple[str, Optional[int], str]:
+def certificate_key(key_algorithm: str | None) -> tuple[str, int | None, str]:
     """Algorithm, key size and confidence for ACM's KeyAlgorithm, which the API
     spells with an underscore or a hyphen."""
     if not key_algorithm:
@@ -205,7 +236,7 @@ def _day(value: object) -> str:
     """The UTC date of a timestamp. The SDK returns local-time datetimes."""
     if isinstance(value, datetime):
         if value.tzinfo is not None:
-            value = value.astimezone(timezone.utc)
+            value = value.astimezone(UTC)
         return value.date().isoformat()
     return str(value)[:10]
 
@@ -216,8 +247,9 @@ def _certificate_location(prefix: str, arn: str) -> str:
 
 def acm_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
     key_types = _acm_key_types(reader)
-    summaries = reader.pages("acm", "list_certificates", "CertificateSummaryList",
-                             Includes={"keyTypes": key_types})
+    summaries = reader.pages(
+        "acm", "list_certificates", "CertificateSummaryList", Includes={"keyTypes": key_types}
+    )
     for summary in summaries:
         arn = summary["CertificateArn"]
         detail = reader.one("acm", "describe_certificate", CertificateArn=arn)["Certificate"]
@@ -226,19 +258,28 @@ def acm_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
         algorithm, size, confidence = certificate_key(detail.get("KeyAlgorithm"))
         not_after = _day(detail["NotAfter"])
         yield {
-            "asset": {"type": "tls_certificate",
-                      "name": _text(detail.get("DomainName") or arn.rsplit("/", 1)[-1]),
-                      "environment": "aws", "location": _certificate_location(prefix, arn)},
-            "crypto": {"function": "signature", "algorithm": algorithm, "key_size": size,
-                       "protocol": None},
+            "asset": {
+                "type": "tls_certificate",
+                "name": _text(detail.get("DomainName") or arn.rsplit("/", 1)[-1]),
+                "environment": "aws",
+                "location": _certificate_location(prefix, arn),
+            },
+            "crypto": {
+                "function": "signature",
+                "algorithm": algorithm,
+                "key_size": size,
+                "protocol": None,
+            },
             "certificate": {
                 "not_before": _day(detail.get("NotBefore") or ""),
                 "not_after": not_after,
                 "issuer": _text(detail.get("Issuer") or "unknown"),
                 "subject": _text(detail.get("Subject") or "unknown"),
             },
-            "evidence": (f"ACM certificate {arn.rsplit('/', 1)[-1]}: KeyAlgorithm "
-                         f"{_text(detail.get('KeyAlgorithm'))}, not_after {not_after}"),
+            "evidence": (
+                f"ACM certificate {arn.rsplit('/', 1)[-1]}: KeyAlgorithm "
+                f"{_text(detail.get('KeyAlgorithm'))}, not_after {not_after}"
+            ),
             "confidence": confidence,
         }
 
@@ -247,8 +288,9 @@ def elb_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
     for balancer in reader.pages("elbv2", "describe_load_balancers", "LoadBalancers"):
         name = balancer["LoadBalancerName"]
         exposure = "internet" if balancer.get("Scheme") == "internet-facing" else "internal"
-        listeners = reader.pages("elbv2", "describe_listeners", "Listeners",
-                                 LoadBalancerArn=balancer["LoadBalancerArn"])
+        listeners = reader.pages(
+            "elbv2", "describe_listeners", "Listeners", LoadBalancerArn=balancer["LoadBalancerArn"]
+        )
         for item in listeners:
             if item.get("Protocol") not in ("HTTPS", "TLS"):
                 continue
@@ -257,27 +299,41 @@ def elb_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
             # exchange alongside classical; the others are classical only.
             hybrid = "-PQ-" in policy
             draft = {
-                "asset": {"type": "tls_endpoint", "name": f"{name}:{item['Port']}",
-                          "environment": "aws",
-                          "location": f"{prefix}/elb/{name}/listener/{item['Port']}/key-exchange"},
-                "crypto": {"function": "key_exchange",
-                           "algorithm": "X25519MLKEM768" if hybrid else "ECDH",
-                           "key_size": None, "protocol": "TLS"},
+                "asset": {
+                    "type": "tls_endpoint",
+                    "name": f"{name}:{item['Port']}",
+                    "environment": "aws",
+                    "location": f"{prefix}/elb/{name}/listener/{item['Port']}/key-exchange",
+                },
+                "crypto": {
+                    "function": "key_exchange",
+                    "algorithm": "X25519MLKEM768" if hybrid else "ECDH",
+                    "key_size": None,
+                    "protocol": "TLS",
+                },
                 "evidence": (
                     f"listener {item['Port']} of load balancer {name} uses security policy "
-                    f"{policy}, which " + ("offers hybrid ML-KEM key exchange"
-                                           if hybrid else "offers classical key exchange only")
-                    + "; inferred from the policy, no handshake observed"),
+                    f"{policy}, which "
+                    + (
+                        "offers hybrid ML-KEM key exchange"
+                        if hybrid
+                        else "offers classical key exchange only"
+                    )
+                    + "; inferred from the policy, no handshake observed"
+                ),
                 "confidence": "medium",
-                "enrichment": {"exposure": exposure,
-                               "sources": ["exposure: load balancer scheme"]},
+                "enrichment": {"exposure": exposure, "sources": ["exposure: load balancer scheme"]},
             }
-            certificates = [c["CertificateArn"] for c in item.get("Certificates", [])
-                            if ":acm:" in c.get("CertificateArn", "")]
+            certificates = [
+                c["CertificateArn"]
+                for c in item.get("Certificates", [])
+                if ":acm:" in c.get("CertificateArn", "")
+            ]
             if certificates:
                 draft["relations"] = [
                     {"type": "uses", "target": _certificate_location(prefix, arn)}
-                    for arn in certificates]
+                    for arn in certificates
+                ]
             yield draft
 
 

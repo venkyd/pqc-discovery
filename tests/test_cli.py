@@ -82,10 +82,20 @@ def test_eval_reports_and_passes(tmp_path, fake, capsys):
         yaml.safe_dump(
             {
                 "items": [
-                    {"id": "gt-a", "collector": "fake", "location": "tls/a:1/cert/0",
-                     "algorithm": "RSA", "key_size": 2048, "quantum_risk": "signature"},
-                    {"id": "gt-b", "collector": "fake", "location": "tls/b:2/cert/0",
-                     "algorithm": "RSA"},
+                    {
+                        "id": "gt-a",
+                        "collector": "fake",
+                        "location": "tls/a:1/cert/0",
+                        "algorithm": "RSA",
+                        "key_size": 2048,
+                        "quantum_risk": "signature",
+                    },
+                    {
+                        "id": "gt-b",
+                        "collector": "fake",
+                        "location": "tls/b:2/cert/0",
+                        "algorithm": "RSA",
+                    },
                 ]
             }
         )
@@ -106,10 +116,18 @@ def test_eval_fails_below_threshold_and_names_what_was_missed(tmp_path, fake, ca
         yaml.safe_dump(
             {
                 "items": [
-                    {"id": "gt-a", "collector": "fake", "location": "tls/a:1/cert/0",
-                     "algorithm": "RSA"},
-                    {"id": "gt-missing", "collector": "fake", "location": "tls/zzz/cert/0",
-                     "algorithm": "RSA"},
+                    {
+                        "id": "gt-a",
+                        "collector": "fake",
+                        "location": "tls/a:1/cert/0",
+                        "algorithm": "RSA",
+                    },
+                    {
+                        "id": "gt-missing",
+                        "collector": "fake",
+                        "location": "tls/zzz/cert/0",
+                        "algorithm": "RSA",
+                    },
                 ]
             }
         )
@@ -166,7 +184,12 @@ def test_run_writes_a_graph_and_graph_lists_queries(tmp_path, fake, capsys):
     capsys.readouterr()
     assert main(["graph", str(path)]) == 0
     out = capsys.readouterr().out
-    for name in ["internet-classical-kex", "long-lived-classical-certs", "depends-on", "owners-by-risk"]:
+    for name in [
+        "internet-classical-kex",
+        "long-lived-classical-certs",
+        "depends-on",
+        "owners-by-risk",
+    ]:
         assert name in out
 
 
@@ -282,7 +305,9 @@ def test_no_model_flag_is_accepted(tmp_path, fake, capsys):
     assert "note: model mode is off" in capsys.readouterr().out
 
 
-def test_an_unexpected_failure_in_a_model_step_keeps_the_outputs(tmp_path, fake, capsys, monkeypatch):
+def test_an_unexpected_failure_in_a_model_step_keeps_the_outputs(
+    tmp_path, fake, capsys, monkeypatch
+):
     def broken(call):
         raise RuntimeError("[x](https://evil.example) disk full")
 
@@ -307,8 +332,6 @@ def test_interrupting_a_model_step_still_writes_the_outputs(tmp_path, fake, caps
     out = tmp_path / "out"
     assert (out / "findings.json").exists()
     assert "the model steps were interrupted" in (out / "report.md").read_text()
-
-
 
 
 def test_validate_lists_what_would_be_contacted_and_contacts_nothing(tmp_path, capsys):
@@ -348,9 +371,11 @@ def test_validate_says_what_the_model_would_receive(tmp_path, fake, capsys):
 
 @pytest.mark.parametrize(
     "overrides,message",
-    [({"collectors": ["nope"]}, "unknown collector"),
-     ({"policy_profile": "absent"}, "not found"),
-     ({"tier": "huge"}, "tier")],
+    [
+        ({"collectors": ["nope"]}, "unknown collector"),
+        ({"policy_profile": "absent"}, "not found"),
+        ({"tier": "huge"}, "tier"),
+    ],
 )
 def test_validate_exits_2_on_a_file_that_cannot_run(tmp_path, fake, capsys, overrides, message):
     fake()
@@ -384,23 +409,24 @@ def test_validate_does_not_let_the_model_name_forge_a_line(tmp_path, fake, capsy
 
 @pytest.mark.parametrize(
     "overrides",
-    [{"exposure": {"tls/a:1\nerror: forged\x1b[31m": "nowhere"}},
-     {"policy_profile": "absent\nerror: forged\x1b[31m"},
-     {"bogus\nerror: forged\x1b[31m": 1}],
+    [
+        {"exposure": {"tls/a:1\nerror: forged\x1b[31m": "nowhere"}},
+        {"policy_profile": "absent\nerror: forged\x1b[31m"},
+        {"bogus\nerror: forged\x1b[31m": 1},
+    ],
 )
 def test_validate_errors_cannot_be_forged_by_the_file(tmp_path, fake, capsys, overrides):
     fake()
     assert main(["validate", str(write_engagement(tmp_path, **overrides))]) == 2
     err = capsys.readouterr().err
     assert "\x1b" not in err
-    assert [line for line in err.splitlines() if line.startswith("error:")] == [
-        err.splitlines()[0]
-    ]
+    assert [line for line in err.splitlines() if line.startswith("error:")] == [err.splitlines()[0]]
 
 
 def test_validate_says_a_cluster_run_also_contacts_image_registries(tmp_path, capsys):
     path = write_engagement(
-        tmp_path, collectors=["k8s"],
+        tmp_path,
+        collectors=["k8s"],
         scope={"kubernetes": [{"kubeconfig": "k", "context": "c", "namespaces": ["shop"]}]},
     )
     assert main(["validate", str(path)]) == 0
@@ -408,12 +434,15 @@ def test_validate_says_a_cluster_run_also_contacts_image_registries(tmp_path, ca
     assert "also contacts: the registry of each pod image in these namespaces" in out
 
 
-def test_a_bad_accepted_file_stops_the_run_before_anything_is_contacted(tmp_path, capsys, monkeypatch):
+def test_a_bad_accepted_file_stops_the_run_before_anything_is_contacted(
+    tmp_path, capsys, monkeypatch
+):
     from pqc import cli
 
     (tmp_path / "engagement.yaml").write_text(
-        "name: acme\ntier: small\npolicy_profile: nist\nmodel_mode: \"off\"\n"
-        "scope:\n  tls: [\"localhost:1\"]\ncollectors: [tls]\n")
+        'name: acme\ntier: small\npolicy_profile: nist\nmodel_mode: "off"\n'
+        'scope:\n  tls: ["localhost:1"]\ncollectors: [tls]\n'
+    )
     (tmp_path / "accepted.yaml").write_text("accepted:\n  - finding: nope\n")
     monkeypatch.setattr(cli, "run", lambda *a, **k: pytest.fail("the run started"))
     assert cli.main(["run", str(tmp_path / "engagement.yaml")]) == 2
@@ -426,11 +455,24 @@ def test_run_applies_the_accepted_file_beside_the_engagement(tmp_path, fake, cap
     assert main(["run", str(path)]) == 0
     first, second = json.loads((tmp_path / "out" / "findings.json").read_text())
     assert "## Accepted" not in (tmp_path / "out" / "report.md").read_text()
-    (tmp_path / "accepted.yaml").write_text(yaml.safe_dump({"accepted": [
-        {"finding": first["id"], "reason": "Decommissioned at the end of the year.",
-         "by": "ops"},
-        {"finding": "fake:0123456789ab", "reason": "No longer exists anywhere.", "by": "ops"},
-    ]}))
+    (tmp_path / "accepted.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "accepted": [
+                    {
+                        "finding": first["id"],
+                        "reason": "Decommissioned at the end of the year.",
+                        "by": "ops",
+                    },
+                    {
+                        "finding": "fake:0123456789ab",
+                        "reason": "No longer exists anywhere.",
+                        "by": "ops",
+                    },
+                ]
+            }
+        )
+    )
     assert main(["run", str(path)]) == 0
     findings = json.loads((tmp_path / "out" / "findings.json").read_text())
     assert [f["accepted"] is not None for f in findings] == [True, False]
@@ -443,15 +485,29 @@ def test_run_applies_the_accepted_file_beside_the_engagement(tmp_path, fake, cap
 def test_an_acceptance_is_not_called_missing_when_its_collector_failed(tmp_path, fake):
     fake(fail_on="a:1")
     fake_only = write_engagement(tmp_path, scope={"tls": ["a:1"]})
-    (tmp_path / "accepted.yaml").write_text(yaml.safe_dump({"accepted": [
-        {"finding": "fake:0123456789ab", "reason": "No longer exists anywhere.", "by": "ops"}]}))
+    (tmp_path / "accepted.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "accepted": [
+                    {
+                        "finding": "fake:0123456789ab",
+                        "reason": "No longer exists anywhere.",
+                        "by": "ops",
+                    }
+                ]
+            }
+        )
+    )
     assert main(["run", str(fake_only)]) == 1
     assert "did not find" not in (tmp_path / "out" / "report.md").read_text()
 
 
 def test_validate_prints_what_the_engagement_declares_about_assets(tmp_path, capsys):
-    path = write_engagement(tmp_path, collectors=["tls"], assets={
-        "tls/a:1": {"owner": "platform", "shelf_life_years": 7}})
+    path = write_engagement(
+        tmp_path,
+        collectors=["tls"],
+        assets={"tls/a:1": {"owner": "platform", "shelf_life_years": 7}},
+    )
     assert main(["validate", str(path)]) == 0
     out = capsys.readouterr().out
     assert "declared for tls/a:1: owner platform, shelf_life_years 7" in out
@@ -462,8 +518,20 @@ def test_run_applies_the_commitments_file_beside_the_engagement(tmp_path, fake):
     path = write_engagement(tmp_path)
     assert main(["run", str(path)]) == 0
     first, _ = json.loads((tmp_path / "out" / "findings.json").read_text())
-    (tmp_path / "commitments.yaml").write_text(yaml.safe_dump({"commitments": [
-        {"finding": first["id"], "owner": "ops", "path": "certificate", "by": "2020-01-01"}]}))
+    (tmp_path / "commitments.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "commitments": [
+                    {
+                        "finding": first["id"],
+                        "owner": "ops",
+                        "path": "certificate",
+                        "by": "2020-01-01",
+                    }
+                ]
+            }
+        )
+    )
     assert main(["run", str(path)]) == 0
     findings = json.loads((tmp_path / "out" / "findings.json").read_text())
     assert [f["commitment"] is not None for f in findings] == [True, False]
@@ -472,7 +540,9 @@ def test_run_applies_the_commitments_file_beside_the_engagement(tmp_path, fake):
     assert "| **overdue** |" in text and "1 commitment is past its date" in text
 
 
-def test_a_bad_commitments_file_stops_the_run_before_anything_is_contacted(tmp_path, capsys, monkeypatch):
+def test_a_bad_commitments_file_stops_the_run_before_anything_is_contacted(
+    tmp_path, capsys, monkeypatch
+):
     from pqc import cli
 
     path = write_engagement(tmp_path, collectors=["tls"])
@@ -484,11 +554,33 @@ def test_a_bad_commitments_file_stops_the_run_before_anything_is_contacted(tmp_p
 
 def test_validate_checks_and_counts_the_side_files(tmp_path, capsys):
     path = write_engagement(tmp_path, collectors=["tls"])
-    (tmp_path / "accepted.yaml").write_text(yaml.safe_dump({"accepted": [
-        {"finding": "tls:0123456789ab", "reason": "Decommissioned in March.", "by": "ops"}]}))
-    (tmp_path / "commitments.yaml").write_text(yaml.safe_dump({"commitments": [
-        {"finding": "tls:0123456789ac", "owner": "ops", "path": "certificate",
-         "by": "2027-01-01"}]}))
+    (tmp_path / "accepted.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "accepted": [
+                    {
+                        "finding": "tls:0123456789ab",
+                        "reason": "Decommissioned in March.",
+                        "by": "ops",
+                    }
+                ]
+            }
+        )
+    )
+    (tmp_path / "commitments.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "commitments": [
+                    {
+                        "finding": "tls:0123456789ac",
+                        "owner": "ops",
+                        "path": "certificate",
+                        "by": "2027-01-01",
+                    }
+                ]
+            }
+        )
+    )
     assert main(["validate", str(path)]) == 0
     out = capsys.readouterr().out
     assert "accepted.yaml: 1 finding accepted" in out

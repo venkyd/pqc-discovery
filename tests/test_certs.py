@@ -5,7 +5,9 @@ import ssl
 from pqc.certs import certificate_draft, pem_certificates
 from tests.helpers import make_cert_pem
 
-FAKE_KEY = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n"
+FAKE_KEY = (
+    "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n"
+)
 
 
 def draft(pem, **over):
@@ -18,8 +20,10 @@ def test_rsa_certificate():
     pem = make_cert_pem("rsa", cn="shop.lab")
     d = draft(pem)
     assert d["asset"] == {
-        "type": "tls_certificate", "name": "CN=shop.lab",
-        "environment": "network", "location": "x/cert/0",
+        "type": "tls_certificate",
+        "name": "CN=shop.lab",
+        "environment": "network",
+        "location": "x/cert/0",
     }
     assert d["crypto"] == {"function": "signature", "algorithm": "RSA", "key_size": 2048}
     assert d["certificate"]["subject"] == "CN=shop.lab"

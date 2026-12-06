@@ -3,12 +3,13 @@
 Records the negotiated key-exchange group and the public-key algorithm of each
 certificate presented. Certificates are public; no key material is read.
 """
+
 from __future__ import annotations
 
 import os
 import re
 import subprocess
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 from pqc.certs import certificate_draft, pem_certificates
 from pqc.collectors.base import CollectorError, register
@@ -37,16 +38,14 @@ _GROUP = re.compile(r"^Negotiated TLS1\.3 group: (\S+)", re.M)
 _TEMP_KEY = re.compile(r"^(?:Server|Peer) Temp Key: (.+)$", re.M)
 
 
-def parse_version(text: str) -> Optional[tuple[int, int]]:
+def parse_version(text: str) -> tuple[int, int] | None:
     match = _VERSION.match(text.strip())
     return (int(match.group(1)), int(match.group(2))) if match else None
 
 
-def _version_of(binary: str) -> Optional[tuple[int, int]]:
+def _version_of(binary: str) -> tuple[int, int] | None:
     try:
-        done = subprocess.run(
-            [binary, "version"], capture_output=True, text=True, timeout=10
-        )
+        done = subprocess.run([binary, "version"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return parse_version(done.stdout)
@@ -58,9 +57,7 @@ def find_openssl() -> str:
     if override:
         version = _version_of(override)
         if version is None or version < MIN_OPENSSL:
-            raise CollectorError(
-                f"PQC_OPENSSL={override} is not OpenSSL {need} or later"
-            )
+            raise CollectorError(f"PQC_OPENSSL={override} is not OpenSSL {need} or later")
         return override
     for binary in _CANDIDATES:
         version = _version_of(binary)
@@ -72,13 +69,17 @@ def find_openssl() -> str:
     )
 
 
-def probe(binary: str, target: str, timeout: int = 10, starttls: Optional[str] = None) -> str:
+def probe(binary: str, target: str, timeout: int = 10, starttls: str | None = None) -> str:
     host = target.rsplit(":", 1)[0]
     argv = [
-        binary, "s_client",
-        "-connect", target,
-        "-servername", host,
-        "-groups", OFFERED_GROUPS,
+        binary,
+        "s_client",
+        "-connect",
+        target,
+        "-servername",
+        host,
+        "-groups",
+        OFFERED_GROUPS,
         "-showcerts",
     ]
     if starttls:
@@ -129,12 +130,16 @@ def parse_handshake(
     drafts = [
         {
             "asset": {
-                "type": "tls_endpoint", "name": target,
-                "environment": environment, "location": f"{prefix}/{target}/key-exchange",
+                "type": "tls_endpoint",
+                "name": target,
+                "environment": environment,
+                "location": f"{prefix}/{target}/key-exchange",
             },
             "crypto": {
-                "function": "key_exchange", "algorithm": algorithm,
-                "key_size": None, "protocol": protocol,
+                "function": "key_exchange",
+                "algorithm": algorithm,
+                "key_size": None,
+                "protocol": protocol,
             },
             "evidence": f"negotiated key exchange {algorithm} with cipher {cipher} over {protocol}",
             "confidence": confidence,

@@ -3,6 +3,7 @@
 Everything here is a pure function of a finding and the policy file. No model,
 no clock: the same inputs give the same scores on every run.
 """
+
 from __future__ import annotations
 
 from datetime import date

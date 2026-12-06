@@ -12,8 +12,14 @@ from pqc.scoring import score_findings
 from tests.helpers import finding_dict
 
 ENGAGEMENT = Engagement.model_validate(
-    {"name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "on",
-     "scope": {"tls": ["a:443"]}, "collectors": ["tls"]}
+    {
+        "name": "lab",
+        "tier": "small",
+        "policy_profile": "nist",
+        "model_mode": "on",
+        "scope": {"tls": ["a:443"]},
+        "collectors": ["tls"],
+    }
 )
 A, B = "tls:0123456789ab", "code:ba9876543210"
 ALLOWED = {A, B}
@@ -21,10 +27,14 @@ ALLOWED = {A, B}
 
 def good():
     return {
-        "summary": [f"The exposed endpoint is the first thing to fix [{A}].",
-                    f"Two items share one cause [{A}] [{B}]."],
-        "items": [{"id": A, "text": "Recorded traffic can be decrypted later."},
-                  {"id": B, "text": f"Generated keys outlive the code, like [{A}]."}],
+        "summary": [
+            f"The exposed endpoint is the first thing to fix [{A}].",
+            f"Two items share one cause [{A}] [{B}].",
+        ],
+        "items": [
+            {"id": A, "text": "Recorded traffic can be decrypted later."},
+            {"id": B, "text": f"Generated keys outlive the code, like [{A}]."},
+        ],
     }
 
 
@@ -46,7 +56,10 @@ def change(path, value):
 @pytest.mark.parametrize(
     "output,message",
     [
-        (change(["summary", 0], "The exposed endpoint is the first thing to fix."), "cites no finding"),
+        (
+            change(["summary", 0], "The exposed endpoint is the first thing to fix."),
+            "cites no finding",
+        ),
         (change(["summary", 0], "See [tls:ffffffffffff] first."), "not in this run"),
         (change(["summary", 1], f"Fine [{A}] but also [k8s:000000000000]."), "not in this run"),
         (change(["summary", 0], f"Read https://example.com [{A}]."), "link or markup"),
@@ -86,14 +99,26 @@ def test_items_are_optional():
 
 def top_findings():
     kex = finding_dict(
-        location="tls/a:443/key-exchange", function="key_exchange", algorithm="X25519",
-        key_size=None, quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
-        asset_type="tls_endpoint", enrichment={"exposure": "internet", "owner": "team-shop"},
+        location="tls/a:443/key-exchange",
+        function="key_exchange",
+        algorithm="X25519",
+        key_size=None,
+        quantum_risk="hndl",
+        policy_rule="nist/classical-key-establishment",
+        asset_type="tls_endpoint",
+        enrichment={"exposure": "internet", "owner": "team-shop"},
     )
-    cert = finding_dict(certificate={"not_before": "2026-01-01", "not_after": "2036-01-01",
-                                     "issuer": "CN=x", "subject": "CN=x"})
-    scored = score_findings([Finding.model_validate(kex), Finding.model_validate(cert)],
-                            load_policy("nist"))
+    cert = finding_dict(
+        certificate={
+            "not_before": "2026-01-01",
+            "not_after": "2036-01-01",
+            "issuer": "CN=x",
+            "subject": "CN=x",
+        }
+    )
+    scored = score_findings(
+        [Finding.model_validate(kex), Finding.model_validate(cert)], load_policy("nist")
+    )
     return backlog(scored)
 
 
@@ -116,7 +141,7 @@ def test_narrate_sends_ranked_metadata_and_no_file_access():
     assert narrative.summary == [f"Start here [{top[0].id}]."]
     (call,) = runner.calls
     assert call.skill == "pqc-report" and call.roots == () and call.schema == SCHEMA
-    sent = json.loads(call.prompt[call.prompt.index("["):])
+    sent = json.loads(call.prompt[call.prompt.index("[") :])
     assert [item["id"] for item in sent] == [f.id for f in top]
     assert sent[0]["rank"] == 1 and sent[0]["score"] == 100.0
     assert sent[0]["owner"] == "team-shop" and sent[0]["exposure"] == "internet"

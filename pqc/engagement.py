@@ -1,14 +1,20 @@
 """An engagement is one estate, described by one file. Scope is enforced here."""
+
 from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Annotated, Literal, Optional, get_args
+from typing import Annotated, Literal, get_args
 from urllib.parse import urlsplit
 
 import yaml
 from pydantic import (
-    BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
 )
 
 _HOST_PORT = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?:(\d{1,5})")
@@ -41,11 +47,11 @@ class AwsTarget(BaseModel):
 
     account: str = Field(pattern=r"^\d{12}$")
     region: str = Field(pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
-    profile: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_.@-]+$")
-    endpoint_url: Optional[str] = None
+    profile: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.@-]+$")
+    endpoint_url: str | None = None
 
     @model_validator(mode="after")
-    def _one_way_in(self) -> "AwsTarget":
+    def _one_way_in(self) -> AwsTarget:
         if (self.profile is None) == (self.endpoint_url is None):
             raise ValueError("an aws target names either a profile or an endpoint_url")
         if self.endpoint_url is not None:
@@ -59,8 +65,13 @@ class AwsTarget(BaseModel):
                 port = None
             loopback = url.hostname in ("localhost", "127.0.0.1")
             plain = not (url.username or url.password or url.query or url.fragment)
-            if url.scheme != "http" or not loopback or port is None or not plain \
-                    or url.path not in ("", "/"):
+            if (
+                url.scheme != "http"
+                or not loopback
+                or port is None
+                or not plain
+                or url.path not in ("", "/")
+            ):
                 raise ValueError(
                     "endpoint_url is for a local emulator and must be "
                     "http://localhost:PORT or http://127.0.0.1:PORT"
@@ -116,23 +127,25 @@ class AssetFacts(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    owner: Optional[str] = Field(default=None, min_length=1, max_length=100)
-    data_class: Optional[DataClass] = None
-    shelf_life_years: Optional[Annotated[int, Field(strict=True, ge=0, le=100)]] = None
-    changeability: Optional[Changeability] = None
+    owner: str | None = Field(default=None, min_length=1, max_length=100)
+    data_class: DataClass | None = None
+    shelf_life_years: Annotated[int, Field(strict=True, ge=0, le=100)] | None = None
+    changeability: Changeability | None = None
 
     @field_validator("owner")
     @classmethod
-    def _one_printable_line(cls, value: Optional[str]) -> Optional[str]:
+    def _one_printable_line(cls, value: str | None) -> str | None:
         if value is not None and not value.isprintable():
             raise ValueError("owner must be one line of printable text")
         return value
 
     @model_validator(mode="after")
-    def _says_something(self) -> "AssetFacts":
+    def _says_something(self) -> AssetFacts:
         if not self.model_dump(exclude_none=True):
-            raise ValueError("an assets entry declares at least one of owner, data_class, "
-                             "shelf_life_years, changeability")
+            raise ValueError(
+                "an assets entry declares at least one of owner, data_class, "
+                "shelf_life_years, changeability"
+            )
         return self
 
 
@@ -169,17 +182,15 @@ class Engagement(BaseModel):
 
     def path_in_scope(self, path: Path) -> bool:
         resolved = Path(path).resolve()
-        return any(
-            resolved.is_relative_to(Path(repo).resolve()) for repo in self.scope.repos
-        )
+        return any(resolved.is_relative_to(Path(repo).resolve()) for repo in self.scope.repos)
 
     def repo_roots(self) -> dict[str, Path]:
         """Repo directory name (as used in finding locations) to its resolved path."""
         return {Path(repo).resolve().name: Path(repo).resolve() for repo in self.scope.repos}
 
-    def declared_exposure(self, location: str) -> Optional[str]:
+    def declared_exposure(self, location: str) -> str | None:
         """Exposure the engagement file declares for a location, longest prefix first."""
-        best: Optional[str] = None
+        best: str | None = None
         for prefix in self.exposure:
             stem = prefix.rstrip("/")
             if (location == stem or location.startswith(stem + "/")) and (
@@ -192,7 +203,8 @@ class Engagement(BaseModel):
         """What the engagement file declares for a location. Every matching
         prefix contributes; a longer prefix overrides a shorter one."""
         matching = [
-            prefix for prefix in self.assets
+            prefix
+            for prefix in self.assets
             if location == prefix.rstrip("/") or location.startswith(prefix.rstrip("/") + "/")
         ]
         facts: dict = {}

@@ -10,7 +10,9 @@ from pqc.engagement import Engagement, ScopeError
 from tests.helpers import make_cert_pem
 
 CTX = "pqc-lab"
-FAKE_KEY = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n"
+FAKE_KEY = (
+    "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n"
+)
 
 
 def b64(text):
@@ -22,6 +24,7 @@ def secret_line(name, *pems):
 
 
 # ---- secrets
+
 
 def test_tls_secret_certificates_become_findings():
     text = secret_line("shop-tls", make_cert_pem(cn="shop.lab"), make_cert_pem("ec", cn="lab-ca"))
@@ -54,7 +57,9 @@ def test_bad_or_empty_secret_data_is_skipped_with_a_warning(caplog):
 
 def test_ingress_adds_a_protects_relation_to_its_secret():
     drafts = k8s.secret_drafts(
-        CTX, "shop", secret_line("shop-tls", make_cert_pem()) + secret_line("other", make_cert_pem())
+        CTX,
+        "shop",
+        secret_line("shop-tls", make_cert_pem()) + secret_line("other", make_cert_pem()),
     )
     ingresses = {
         "items": [
@@ -73,6 +78,7 @@ def test_ingress_adds_a_protects_relation_to_its_secret():
 
 # ---- cert-manager
 
+
 def certificate(name="shop-tls", private_key=None, issuer_kind="ClusterIssuer"):
     spec = {"secretName": name, "issuerRef": {"name": "lab-ca", "kind": issuer_kind}}
     if private_key is not None:
@@ -85,8 +91,10 @@ def test_certificate_config_with_explicit_key():
         CTX, "shop", {"items": [certificate(private_key={"algorithm": "RSA", "size": 2048})]}
     )
     assert draft["asset"] == {
-        "type": "certificate_config", "name": "shop/shop-tls",
-        "environment": "kubernetes", "location": "k8s/pqc-lab/ns/shop/certificate/shop-tls",
+        "type": "certificate_config",
+        "name": "shop/shop-tls",
+        "environment": "kubernetes",
+        "location": "k8s/pqc-lab/ns/shop/certificate/shop-tls",
     }
     assert draft["crypto"] == {"function": "signature", "algorithm": "RSA", "key_size": 2048}
     assert draft["confidence"] == "high"
@@ -107,7 +115,9 @@ def test_certificate_config_with_explicit_key():
     ],
 )
 def test_certificate_config_defaults(private_key, algorithm, key_size, confidence):
-    (draft,) = k8s.certificate_config_drafts(CTX, "shop", {"items": [certificate(private_key=private_key)]})
+    (draft,) = k8s.certificate_config_drafts(
+        CTX, "shop", {"items": [certificate(private_key=private_key)]}
+    )
     assert (draft["crypto"]["algorithm"], draft["crypto"]["key_size"]) == (algorithm, key_size)
     assert draft["confidence"] == confidence
     if confidence == "medium":
@@ -115,17 +125,25 @@ def test_certificate_config_defaults(private_key, algorithm, key_size, confidenc
 
 
 def test_certificate_config_with_namespaced_issuer():
-    (draft,) = k8s.certificate_config_drafts(CTX, "shop", {"items": [certificate(issuer_kind="Issuer")]})
+    (draft,) = k8s.certificate_config_drafts(
+        CTX, "shop", {"items": [certificate(issuer_kind="Issuer")]}
+    )
     assert draft["relations"][0]["target"] == "k8s/pqc-lab/ns/shop/issuer/lab-ca"
 
 
 def ca_cert_draft(namespace="cert-manager"):
-    (draft,) = k8s.secret_drafts(CTX, namespace, secret_line("lab-ca-keypair", make_cert_pem(cn="lab-ca")))
+    (draft,) = k8s.secret_drafts(
+        CTX, namespace, secret_line("lab-ca-keypair", make_cert_pem(cn="lab-ca"))
+    )
     return {draft["asset"]["location"]: draft}
 
 
 def test_cluster_issuer_backed_by_a_ca_secret_takes_the_ca_algorithm():
-    issuers = {"items": [{"metadata": {"name": "lab-ca"}, "spec": {"ca": {"secretName": "lab-ca-keypair"}}}]}
+    issuers = {
+        "items": [
+            {"metadata": {"name": "lab-ca"}, "spec": {"ca": {"secretName": "lab-ca-keypair"}}}
+        ]
+    }
     (draft,) = k8s.issuer_drafts(CTX, None, issuers, ca_cert_draft())
     assert draft["asset"]["type"] == "issuer"
     assert draft["asset"]["location"] == "k8s/pqc-lab/clusterissuer/lab-ca"
@@ -137,7 +155,11 @@ def test_cluster_issuer_backed_by_a_ca_secret_takes_the_ca_algorithm():
 
 
 def test_namespaced_issuer_looks_for_its_secret_in_its_own_namespace():
-    issuers = {"items": [{"metadata": {"name": "team-ca"}, "spec": {"ca": {"secretName": "lab-ca-keypair"}}}]}
+    issuers = {
+        "items": [
+            {"metadata": {"name": "team-ca"}, "spec": {"ca": {"secretName": "lab-ca-keypair"}}}
+        ]
+    }
     (draft,) = k8s.issuer_drafts(CTX, "shop", issuers, ca_cert_draft("shop"))
     assert draft["asset"]["location"] == "k8s/pqc-lab/ns/shop/issuer/team-ca"
     assert draft["crypto"]["algorithm"] == "RSA"
@@ -164,6 +186,7 @@ def test_issuer_whose_signing_key_is_not_visible_is_unknown(spec, kind):
 
 # ---- signing key
 
+
 def b64url(number, length):
     return base64.urlsafe_b64encode(number.to_bytes(length, "big")).rstrip(b"=").decode()
 
@@ -171,7 +194,13 @@ def b64url(number, length):
 def test_jwks_keys():
     jwks = {
         "keys": [
-            {"kty": "RSA", "alg": "RS256", "kid": "a", "n": b64url((1 << 2047) + 12345, 256), "e": "AQAB"},
+            {
+                "kty": "RSA",
+                "alg": "RS256",
+                "kid": "a",
+                "n": b64url((1 << 2047) + 12345, 256),
+                "e": "AQAB",
+            },
             {"kty": "EC", "alg": "ES384", "kid": "b", "crv": "P-384", "x": "eA", "y": "eQ"},
             {"kty": "OKP", "kid": "c", "crv": "Ed25519", "x": "eA"},
         ]
@@ -183,9 +212,13 @@ def test_jwks_keys():
         "k8s/pqc-lab/service-account-issuer/key/2",
     ]
     assert [(d["crypto"]["algorithm"], d["crypto"]["key_size"]) for d in drafts] == [
-        ("RSA", 2048), ("ECDSA", 384), ("Ed25519", None),
+        ("RSA", 2048),
+        ("ECDSA", 384),
+        ("Ed25519", None),
     ]
-    assert all(d["asset"]["type"] == "key" and d["crypto"]["function"] == "signature" for d in drafts)
+    assert all(
+        d["asset"]["type"] == "key" and d["crypto"]["function"] == "signature" for d in drafts
+    )
     assert jwks["keys"][0]["n"] not in repr(drafts)
 
 
@@ -199,11 +232,17 @@ def test_jwks_with_no_keys_or_malformed_key():
 
 # ---- images
 
+
 def test_pod_images():
     pods = {
         "items": [
-            {"metadata": {"name": "legacy-app"},
-             "spec": {"containers": [{"image": "alpine:3.14"}], "initContainers": [{"image": "busybox:1.36"}]}},
+            {
+                "metadata": {"name": "legacy-app"},
+                "spec": {
+                    "containers": [{"image": "alpine:3.14"}],
+                    "initContainers": [{"image": "busybox:1.36"}],
+                },
+            },
             {"metadata": {"name": "other"}, "spec": {"containers": [{"image": "alpine:3.14"}]}},
         ]
     }
@@ -235,8 +274,14 @@ def test_library_drafts_for_known_crypto_packages_only():
     assert first["asset"]["type"] == "library"
     assert first["asset"]["name"] == "libcrypto1.1 1.1.1t-r2"
     assert first["crypto"] == {"function": "library", "algorithm": "OpenSSL"}
-    assert first["library"] == {"name": "OpenSSL", "version": "1.1.1t-r2", "package": "libcrypto1.1"}
-    assert first["relations"] == [{"type": "runs_in", "target": "k8s/pqc-lab/ns/shop/pod/legacy-app"}]
+    assert first["library"] == {
+        "name": "OpenSSL",
+        "version": "1.1.1t-r2",
+        "package": "libcrypto1.1",
+    }
+    assert first["relations"] == [
+        {"type": "runs_in", "target": "k8s/pqc-lab/ns/shop/pod/legacy-app"}
+    ]
     assert "alpine:3.14" in first["evidence"]
 
 
@@ -325,11 +370,16 @@ def test_kubectl_timeout_is_a_readable_error(target, monkeypatch):
 
 # ---- the collector end to end, with kubectl and syft replaced
 
+
 def engagement(target):
     return Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
-            "scope": {"kubernetes": [target]}, "collectors": ["k8s"],
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {"kubernetes": [target]},
+            "collectors": ["k8s"],
         }
     )
 
@@ -347,24 +397,56 @@ class FakeCluster:
         self.calls.append((namespace, args))
         resource = args[1]
         if args[:2] == ["get", "--raw"]:
-            return json.dumps({"keys": [{"kty": "RSA", "alg": "RS256", "n": b64url(1 << 2047, 256), "e": "AQAB"}]})
+            return json.dumps(
+                {"keys": [{"kty": "RSA", "alg": "RS256", "n": b64url(1 << 2047, 256), "e": "AQAB"}]}
+            )
         if resource == "secrets":
-            return {"shop": secret_line("shop-tls", self.leaf),
-                    "cert-manager": secret_line("lab-ca-keypair", self.ca)}[namespace]
+            return {
+                "shop": secret_line("shop-tls", self.leaf),
+                "cert-manager": secret_line("lab-ca-keypair", self.ca),
+            }[namespace]
         if resource.endswith("cert-manager.io") and not self.cert_manager:
-            raise k8s.KubectlError(f"error: the server doesn't have a resource type \"{resource.split('.')[0]}\"")
+            raise k8s.KubectlError(
+                f'error: the server doesn\'t have a resource type "{resource.split(".")[0]}"'
+            )
         if resource == "certificates.cert-manager.io":
-            items = [certificate(private_key={"algorithm": "RSA", "size": 2048})] if namespace == "shop" else []
+            items = (
+                [certificate(private_key={"algorithm": "RSA", "size": 2048})]
+                if namespace == "shop"
+                else []
+            )
             return json.dumps({"items": items})
         if resource == "issuers.cert-manager.io":
             return json.dumps({"items": []})
         if resource == "clusterissuers.cert-manager.io":
-            return json.dumps({"items": [{"metadata": {"name": "lab-ca"}, "spec": {"ca": {"secretName": "lab-ca-keypair"}}}]})
+            return json.dumps(
+                {
+                    "items": [
+                        {
+                            "metadata": {"name": "lab-ca"},
+                            "spec": {"ca": {"secretName": "lab-ca-keypair"}},
+                        }
+                    ]
+                }
+            )
         if resource == "ingresses.networking.k8s.io":
-            items = [{"metadata": {"name": "shop"}, "spec": {"tls": [{"secretName": "shop-tls"}]}}] if namespace == "shop" else []
+            items = (
+                [{"metadata": {"name": "shop"}, "spec": {"tls": [{"secretName": "shop-tls"}]}}]
+                if namespace == "shop"
+                else []
+            )
             return json.dumps({"items": items})
         if resource == "pods":
-            items = [{"metadata": {"name": "legacy-app"}, "spec": {"containers": [{"image": "alpine:3.14"}]}}] if namespace == "shop" else []
+            items = (
+                [
+                    {
+                        "metadata": {"name": "legacy-app"},
+                        "spec": {"containers": [{"image": "alpine:3.14"}]},
+                    }
+                ]
+                if namespace == "shop"
+                else []
+            )
             return json.dumps({"items": items})
         raise AssertionError(f"unexpected kubectl call {args}")
 
@@ -379,16 +461,18 @@ def collect(monkeypatch, target, cluster, syft=lambda image: SBOM):
 def test_collector_reports_every_kind_of_finding(monkeypatch, target):
     cluster = FakeCluster()
     drafts = collect(monkeypatch, target, cluster)
-    assert sorted(d["asset"]["location"] for d in drafts) == sorted([
-        "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0",
-        "k8s/pqc-lab/ns/cert-manager/secret/lab-ca-keypair/cert/0",
-        "k8s/pqc-lab/ns/shop/certificate/shop-tls",
-        "k8s/pqc-lab/clusterissuer/lab-ca",
-        "k8s/pqc-lab/service-account-issuer/key/0",
-        "image/alpine:3.14/library/libcrypto1.1",
-        "image/alpine:3.14/library/libssl1.1",
-        "image/alpine:3.14/library/openssl",
-    ])
+    assert sorted(d["asset"]["location"] for d in drafts) == sorted(
+        [
+            "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0",
+            "k8s/pqc-lab/ns/cert-manager/secret/lab-ca-keypair/cert/0",
+            "k8s/pqc-lab/ns/shop/certificate/shop-tls",
+            "k8s/pqc-lab/clusterissuer/lab-ca",
+            "k8s/pqc-lab/service-account-issuer/key/0",
+            "image/alpine:3.14/library/libcrypto1.1",
+            "image/alpine:3.14/library/libssl1.1",
+            "image/alpine:3.14/library/openssl",
+        ]
+    )
     by_loc = {d["asset"]["location"]: d for d in drafts}
     assert by_loc["k8s/pqc-lab/clusterissuer/lab-ca"]["crypto"]["algorithm"] == "RSA"
     assert by_loc["k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0"]["relations"] == [
@@ -428,7 +512,11 @@ def test_cluster_without_cert_manager_still_reports_the_rest(monkeypatch, target
     assert "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0" in locations
     assert "k8s/pqc-lab/service-account-issuer/key/0" in locations
     assert "image/alpine:3.14/library/libcrypto1.1" in locations
-    assert not any("certificate/" in loc or "issuer/" in loc for loc in locations if "service-account" not in loc)
+    assert not any(
+        "certificate/" in loc or "issuer/" in loc
+        for loc in locations
+        if "service-account" not in loc
+    )
 
 
 def test_image_that_cannot_be_examined_is_a_note_not_a_failure(monkeypatch, target, caplog):
@@ -448,7 +536,16 @@ def test_odd_image_reference_is_never_passed_to_syft(monkeypatch, target, caplog
 
     def with_odd_image(tgt, args, namespace=None):
         if args[1] == "pods" and namespace == "shop":
-            return json.dumps({"items": [{"metadata": {"name": "p"}, "spec": {"containers": [{"image": "--output=/etc/x"}]}}]})
+            return json.dumps(
+                {
+                    "items": [
+                        {
+                            "metadata": {"name": "p"},
+                            "spec": {"containers": [{"image": "--output=/etc/x"}]},
+                        }
+                    ]
+                }
+            )
         return original(tgt, args, namespace)
 
     seen = []
@@ -486,7 +583,9 @@ def test_run_syft_prefers_the_binary_and_falls_back_to_docker(monkeypatch):
     monkeypatch.setattr(k8s.subprocess, "run", lambda argv, **k: calls.append(argv) or Done())
     monkeypatch.setattr(k8s.shutil, "which", lambda name: f"/bin/{name}")
     k8s.run_syft("alpine:3.14")
-    monkeypatch.setattr(k8s.shutil, "which", lambda name: "/bin/docker" if name == "docker" else None)
+    monkeypatch.setattr(
+        k8s.shutil, "which", lambda name: "/bin/docker" if name == "docker" else None
+    )
     k8s.run_syft("alpine:3.14")
     assert calls[0][:2] == ["/bin/syft", "registry:alpine:3.14"]
     assert calls[1][:5] == ["/bin/docker", "run", "--rm", k8s.SYFT_IMAGE, "registry:alpine:3.14"]
@@ -522,11 +621,16 @@ def test_lab_cluster():
 
 # ---- review fixes
 
+
 def test_an_issued_certificate_depends_on_its_certificate_object():
     drafts = k8s.secret_drafts(
-        CTX, "shop", secret_line("shop-tls", make_cert_pem()) + secret_line("other", make_cert_pem())
+        CTX,
+        "shop",
+        secret_line("shop-tls", make_cert_pem()) + secret_line("other", make_cert_pem()),
     )
-    k8s.link_certificates(drafts, CTX, "shop", {"items": [certificate(), {"metadata": {"name": "bare"}, "spec": {}}]})
+    k8s.link_certificates(
+        drafts, CTX, "shop", {"items": [certificate(), {"metadata": {"name": "bare"}, "spec": {}}]}
+    )
     by_loc = {d["asset"]["location"]: d for d in drafts}
     assert by_loc["k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0"]["relations"] == [
         {"type": "depends_on", "target": "k8s/pqc-lab/ns/shop/certificate/shop-tls"}
@@ -545,7 +649,8 @@ def failing(cluster, should_fail, message):
 
 def test_a_forbidden_signing_key_endpoint_keeps_everything_else(monkeypatch, target, caplog):
     cluster = failing(
-        FakeCluster(), lambda args, ns: args[:2] == ["get", "--raw"],
+        FakeCluster(),
+        lambda args, ns: args[:2] == ["get", "--raw"],
         'Error from server (Forbidden): cannot get path "/openid/v1/jwks"',
     )
     with caplog.at_level("WARNING", logger="pqc.collector"):
@@ -560,7 +665,8 @@ def test_a_forbidden_signing_key_endpoint_keeps_everything_else(monkeypatch, tar
 
 def test_one_forbidden_namespace_keeps_the_others(monkeypatch, target, caplog):
     cluster = failing(
-        FakeCluster(), lambda args, ns: ns == "cert-manager",
+        FakeCluster(),
+        lambda args, ns: ns == "cert-manager",
         "Error from server (Forbidden): secrets is forbidden in the namespace cert-manager",
     )
     with caplog.at_level("WARNING", logger="pqc.collector"):
@@ -574,7 +680,8 @@ def test_one_forbidden_namespace_keeps_the_others(monkeypatch, target, caplog):
 
 def test_cert_manager_objects_that_are_forbidden_are_noted_not_fatal(monkeypatch, target, caplog):
     cluster = failing(
-        FakeCluster(), lambda args, ns: args[1].endswith("cert-manager.io"),
+        FakeCluster(),
+        lambda args, ns: args[1].endswith("cert-manager.io"),
         "Error from server (Forbidden): certificates.cert-manager.io is forbidden",
     )
     with caplog.at_level("WARNING", logger="pqc.collector"):
@@ -585,6 +692,8 @@ def test_cert_manager_objects_that_are_forbidden_are_noted_not_fatal(monkeypatch
 
 def test_a_non_object_sbom_is_a_note_for_that_image(monkeypatch, target, caplog):
     with caplog.at_level("WARNING", logger="pqc.collector"):
-        drafts = collect(monkeypatch, target, FakeCluster(), syft=lambda image: ["not", "an", "object"])
+        drafts = collect(
+            monkeypatch, target, FakeCluster(), syft=lambda image: ["not", "an", "object"]
+        )
     assert len(drafts) == 5
     assert "alpine:3.14" in caplog.text

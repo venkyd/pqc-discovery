@@ -152,6 +152,7 @@ Interface, in `pqc/collectors/base.py`:
 ```python
 class Collector(Protocol):
     name: str
+
     def collect(self, targets: list, engagement: Engagement) -> Iterable[Finding]: ...
 ```
 

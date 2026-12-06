@@ -1,14 +1,20 @@
 """Deterministic classification of an algorithm into a quantum risk category."""
+
 from __future__ import annotations
 
 import re
 from datetime import date
 from pathlib import Path
-from typing import Literal, Optional, get_args
+from typing import get_args
 
 import yaml
 from pydantic import (
-    BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
 )
 
 from pqc.finding import Effort, QuantumRisk
@@ -24,10 +30,10 @@ class PolicyRule(BaseModel):
     id: str = Field(min_length=1)
     algorithms: list[str] = Field(min_length=1)
     functions: list[str] = Field(default_factory=list)
-    max_key_size: Optional[int] = None
+    max_key_size: int | None = None
     quantum_risk: QuantumRisk
 
-    def matches(self, algorithm: str, function: str, key_size: Optional[int]) -> bool:
+    def matches(self, algorithm: str, function: str, key_size: int | None) -> bool:
         if algorithm.casefold() not in {a.casefold() for a in self.algorithms}:
             return False
         if self.functions and function not in self.functions:
@@ -40,7 +46,7 @@ class PolicyRule(BaseModel):
 _VERSION = re.compile(r"(?:\d+:)?(\d+(?:\.\d+)*)")  # an RPM epoch ("1:") is not the version
 
 
-def parse_version(text: str) -> Optional[tuple[int, ...]]:
+def parse_version(text: str) -> tuple[int, ...] | None:
     """Leading dotted number of a version string: '1.1.1t-r2' -> (1, 1, 1),
     '1:3.5.1-3.el10' -> (3, 5, 1)."""
     match = _VERSION.match(text.strip())
@@ -105,7 +111,7 @@ class Scoring(BaseModel):
     defaults: ScoringDefaults
 
     @model_validator(mode="after")
-    def _covers_every_case(self) -> "Scoring":
+    def _covers_every_case(self) -> Scoring:
         missing = sorted(set(get_args(QuantumRisk)) - set(self.risk_weight))
         if missing:
             raise ValueError(f"risk_weight is missing {', '.join(missing)}")
@@ -125,11 +131,9 @@ class Policy(BaseModel):
     references: list[str] = Field(default_factory=list)
     rules: list[PolicyRule] = Field(min_length=1)
     libraries: list[LibraryRule] = Field(default_factory=list)
-    scoring: Optional[Scoring] = None
+    scoring: Scoring | None = None
 
-    def classify(
-        self, algorithm: str, function: str, key_size: Optional[int]
-    ) -> tuple[str, str]:
+    def classify(self, algorithm: str, function: str, key_size: int | None) -> tuple[str, str]:
         for rule in self.rules:
             if rule.matches(algorithm, function, key_size):
                 return rule.quantum_risk, rule.id

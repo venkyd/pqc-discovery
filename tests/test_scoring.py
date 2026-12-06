@@ -11,15 +11,23 @@ def nist():
     return load_policy("nist")
 
 
-def kex(exposure="internet", shelf="unknown", changeability="unknown",
-        location="tls/a:443/key-exchange"):
+def kex(
+    exposure="internet", shelf="unknown", changeability="unknown", location="tls/a:443/key-exchange"
+):
     return Finding.model_validate(
         finding_dict(
-            location=location, function="key_exchange", algorithm="X25519", key_size=None,
-            quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
+            location=location,
+            function="key_exchange",
+            algorithm="X25519",
+            key_size=None,
+            quantum_risk="hndl",
+            policy_rule="nist/classical-key-establishment",
             asset_type="tls_endpoint",
-            enrichment={"exposure": exposure, "shelf_life_years": shelf,
-                        "changeability": changeability},
+            enrichment={
+                "exposure": exposure,
+                "shelf_life_years": shelf,
+                "changeability": changeability,
+            },
         )
     )
 
@@ -27,18 +35,20 @@ def kex(exposure="internet", shelf="unknown", changeability="unknown",
 def cert(not_after, exposure="internet", location="tls/a:443/cert/0"):
     certificate = None
     if not_after is not None:
-        certificate = {"not_before": "2026-01-01", "not_after": not_after,
-                       "issuer": "CN=x", "subject": "CN=x"}
+        certificate = {
+            "not_before": "2026-01-01",
+            "not_after": not_after,
+            "issuer": "CN=x",
+            "subject": "CN=x",
+        }
     return Finding.model_validate(
-        finding_dict(location=location, certificate=certificate,
-                     enrichment={"exposure": exposure})
+        finding_dict(location=location, certificate=certificate, enrichment={"exposure": exposure})
     )
 
 
 def other(risk, rule, exposure="internet", **over):
     return Finding.model_validate(
-        finding_dict(quantum_risk=risk, policy_rule=rule,
-                     enrichment={"exposure": exposure}, **over)
+        finding_dict(quantum_risk=risk, policy_rule=rule, enrichment={"exposure": exposure}, **over)
     )
 
 
@@ -75,9 +85,14 @@ def test_scores(nist, finding, expected):
 def test_library_without_pqc_scores_by_exposure_only(nist):
     lib = Finding.model_validate(
         finding_dict(
-            collector="k8s", location="image/a:1/library/libssl", function="library",
-            algorithm="OpenSSL", key_size=None, quantum_risk="no_pqc_support",
-            policy_rule="nist/openssl-pqc-since-3.5", asset_type="library",
+            collector="k8s",
+            location="image/a:1/library/libssl",
+            function="library",
+            algorithm="OpenSSL",
+            key_size=None,
+            quantum_risk="no_pqc_support",
+            policy_rule="nist/openssl-pqc-since-3.5",
+            asset_type="library",
             library={"name": "OpenSSL", "version": "1.1.1", "package": "libssl"},
             enrichment={"exposure": "internal"},
         )
@@ -87,8 +102,9 @@ def test_library_without_pqc_scores_by_exposure_only(nist):
     assert scored.score_detail.factors == {"risk_weight": 50.0, "exposure": 0.7}
 
 
-@pytest.mark.parametrize("risk,rule", [("hybrid", "nist/hybrid-key-establishment"),
-                                       ("pqc", "nist/pqc-signature")])
+@pytest.mark.parametrize(
+    "risk,rule", [("hybrid", "nist/hybrid-key-establishment"), ("pqc", "nist/pqc-signature")]
+)
 def test_hybrid_and_pqc_score_zero_with_no_assumptions(nist, risk, rule):
     scored = one(other(risk, rule, exposure="unknown"), nist)
     assert scored.score == 0.0
@@ -163,10 +179,15 @@ def test_rank_orders_by_score_then_fewer_assumptions_then_id(nist):
     lower = cert("2036-01-01")
     ranked = rank(score_findings([lower, guessed, declared], nist))
     assert [f.asset.location for f in ranked] == [
-        "tls/z:443/key-exchange", "tls/a:443/key-exchange", "tls/a:443/cert/0",
+        "tls/z:443/key-exchange",
+        "tls/a:443/key-exchange",
+        "tls/a:443/cert/0",
     ]
-    twins = rank(score_findings([kex(location="tls/b:1/key-exchange"),
-                                 kex(location="tls/c:1/key-exchange")], nist))
+    twins = rank(
+        score_findings(
+            [kex(location="tls/b:1/key-exchange"), kex(location="tls/c:1/key-exchange")], nist
+        )
+    )
     assert [f.id for f in twins] == sorted(f.id for f in twins)
 
 

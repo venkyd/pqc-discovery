@@ -6,15 +6,17 @@ network and no write tools; the session's own tool list is checked and the run
 aborts if anything else is there. Everything a session reads is untrusted, so
 callers validate the result before applying any of it.
 """
+
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 ALLOWED_TOOLS = ("Read", "Grep", "Glob")
 OUTPUT_TOOL = "StructuredOutput"
@@ -40,7 +42,7 @@ class AgentCall:
 Runner = Callable[[AgentCall], dict]
 
 
-def repo_name(location: str) -> Optional[str]:
+def repo_name(location: str) -> str | None:
     parts = location.split("/")
     return parts[1] if len(parts) >= 3 and parts[0] == "repo" and parts[1] else None
 
@@ -121,8 +123,15 @@ def _load_sdk():
 class SdkRunner:
     """Runs one AgentCall through the Claude Agent SDK."""
 
-    def __init__(self, model: str, budget_usd: float, log: AgentLog,
-                 skills_dir: Path = SKILLS_DIR, max_turns: int = 12, sdk=None) -> None:
+    def __init__(
+        self,
+        model: str,
+        budget_usd: float,
+        log: AgentLog,
+        skills_dir: Path = SKILLS_DIR,
+        max_turns: int = 12,
+        sdk=None,
+    ) -> None:
         self.model = model
         self.budget_usd = budget_usd
         self.log = log
@@ -148,23 +157,38 @@ class SdkRunner:
 
     async def _run(self, sdk, call: AgentCall, instructions: str, remaining: float) -> dict:
         roots = tuple(Path(root).resolve() for root in call.roots)
-        self.log.write(event="call", skill=call.skill, label=call.label, model=self.model,
-                       prompt=call.prompt, roots=[str(root) for root in roots])
+        self.log.write(
+            event="call",
+            skill=call.skill,
+            label=call.label,
+            model=self.model,
+            prompt=call.prompt,
+            roots=[str(root) for root in roots],
+        )
 
         async def guard(input_data, tool_use_id, context):
             tool = input_data.get("tool_name", "")
             tool_input = input_data.get("tool_input") or {}
             ok, reason = path_allowed(tool, tool_input, roots)
             if tool != OUTPUT_TOOL:
-                self.log.write(event="tool", skill=call.skill, label=call.label, tool=tool,
-                               input=tool_input, allowed=ok, reason=reason)
+                self.log.write(
+                    event="tool",
+                    skill=call.skill,
+                    label=call.label,
+                    tool=tool,
+                    input=tool_input,
+                    allowed=ok,
+                    reason=reason,
+                )
             if ok:
                 return {}
-            return {"hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": reason,
-            }}
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": reason,
+                }
+            }
 
         options = sdk.ClaudeAgentOptions(
             tools=list(ALLOWED_TOOLS) if roots else [],
@@ -185,7 +209,9 @@ class SdkRunner:
 
         output, error, cost = None, "no structured result (the session ended without one)", 0.0
         try:
-            async with contextlib.aclosing(sdk.query(prompt=call.prompt, options=options)) as stream:
+            async with contextlib.aclosing(
+                sdk.query(prompt=call.prompt, options=options)
+            ) as stream:
                 async for message in stream:
                     if isinstance(message, sdk.SystemMessage) and message.subtype == "init":
                         check_init(message.data, roots)
@@ -201,8 +227,15 @@ class SdkRunner:
             output, error = None, f"{type(exc).__name__}: {exc}"
 
         self.spent = round(self.spent + cost, 6)
-        self.log.write(event="result", skill=call.skill, label=call.label, ok=error is None,
-                       cost_usd=cost, error=error, output=output)
+        self.log.write(
+            event="result",
+            skill=call.skill,
+            label=call.label,
+            ok=error is None,
+            cost_usd=cost,
+            error=error,
+            output=output,
+        )
         if error is not None:
             raise AgentError(f"{call.skill} ({call.label}): {error}")
         return output

@@ -4,13 +4,13 @@ A finding is new when its id is not in the baseline. Triage renames a finding
 (the id includes the algorithm), so a baseline entry is also known by the id it
 had before triage: a run without the model then matches a baseline made with it.
 """
+
 from __future__ import annotations
 
 import json
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 from pqc.report import inert
 
@@ -29,7 +29,7 @@ class Entry:
     location: str
     name: str
     risk: str
-    original_id: Optional[str] = None
+    original_id: str | None = None
 
 
 @dataclass
@@ -70,8 +70,11 @@ def _entry(component: object, source: str) -> Entry:
     location = first.get("location", "") if isinstance(first, dict) else ""
     original = properties.get("pqc:original_id")
     return Entry(
-        id=ref, collector=collector, location=str(location),
-        name=str(component.get("name", "")), risk=risk,
+        id=ref,
+        collector=collector,
+        location=str(location),
+        name=str(component.get("name", "")),
+        risk=risk,
         original_id=original if isinstance(original, str) and original else None,
     )
 
@@ -107,7 +110,8 @@ def load_surfaces(path: Path) -> list[dict]:
     record = _read_json(path)
     surfaces = record.get("surfaces") if isinstance(record, dict) else None
     ok = isinstance(surfaces, list) and all(
-        isinstance(s, dict) and isinstance(s.get("collector"), str)
+        isinstance(s, dict)
+        and isinstance(s.get("collector"), str)
         and isinstance(s.get("status"), str)
         for s in surfaces
     )
@@ -134,7 +138,8 @@ def compare(baseline: dict, current: dict, surfaces: list[dict]) -> Drift:
     found = {e.id for e in now}
     added = [e for e in now if e.id not in known]
     removed = [
-        e for e in base
+        e
+        for e in base
         if e.collector in complete and e.id not in found and e.original_id not in found
     ]
     not_compared = {name: "a surface failed" for name in sorted(failed)}
@@ -148,8 +153,9 @@ def compare(baseline: dict, current: dict, surfaces: list[dict]) -> Drift:
     return Drift(sorted(added, key=_order), sorted(removed, key=_order), not_compared, warnings)
 
 
-def merge_baseline(baseline: Optional[dict], current: dict, surfaces: list[dict],
-                   prune: bool = False) -> dict:
+def merge_baseline(
+    baseline: dict | None, current: dict, surfaces: list[dict], prune: bool = False
+) -> dict:
     """The baseline after accepting a run: everything it held, plus the run's
     findings. With `prune`, entries the run examined and did not find are dropped.
 
@@ -167,7 +173,7 @@ def merge_baseline(baseline: Optional[dict], current: dict, surfaces: list[dict]
     resolved: set[str] = set()
     if baseline is not None:
         base_entries = entries(baseline, "the baseline")  # validates before it is read
-        for component, entry in zip(baseline["components"], base_entries):
+        for component, entry in zip(baseline["components"], base_entries, strict=True):
             gone = entry.id not in found and entry.original_id not in found
             if prune and gone and entry.collector in complete:
                 continue
@@ -231,8 +237,13 @@ def render(drift: Drift, name: str, command: str) -> str:
     for title, group in _groups(drift):
         if not group:
             continue
-        lines += ["", f"### {title[0].upper()}{title[1:]}", "",
-                  "| Risk | Cryptography | Location | Finding |", "| --- | --- | --- | --- |"]
+        lines += [
+            "",
+            f"### {title[0].upper()}{title[1:]}",
+            "",
+            "| Risk | Cryptography | Location | Finding |",
+            "| --- | --- | --- | --- |",
+        ]
         lines += [
             f"| {inert(_plain(e.risk))} | {inert(_plain(e.name))} | "
             f"{inert(_plain(e.location))} | {inert(_plain(e.id))} |"
@@ -242,8 +253,7 @@ def render(drift: Drift, name: str, command: str) -> str:
         listed = ", ".join(f"{inert(_plain(n))} ({why})" for n, why in drift.not_compared.items())
         lines += ["", f"Not compared: {listed}."]
     if drift.warnings:
-        lines += ["", "### Not fully examined", "",
-                  "The check says nothing about these:", ""]
+        lines += ["", "### Not fully examined", "", "The check says nothing about these:", ""]
         lines += [f"- {inert(_plain(warning))}" for warning in drift.warnings]
     if drift.changed:
         lines += [

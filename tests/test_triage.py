@@ -19,7 +19,10 @@ def engagement(tmp_path):
         (tmp_path / name).mkdir()
     return Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "on",
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "on",
             "scope": {"repos": [str(tmp_path / "payments"), str(tmp_path / "auth")]},
             "collectors": ["code"],
         }
@@ -30,9 +33,15 @@ def hit(location="repo/payments/vault.py#dynamic-crypto-import-1", line=6, confi
     path = location.split("#")[0]
     return Finding.model_validate(
         finding_dict(
-            collector="code", location=location, function="unknown", algorithm="unknown",
-            key_size=None, quantum_risk="unknown", policy_rule="nist/unmatched",
-            asset_type="source_code", confidence=confidence,
+            collector="code",
+            location=location,
+            function="unknown",
+            algorithm="unknown",
+            key_size=None,
+            quantum_risk="unknown",
+            policy_rule="nist/unmatched",
+            asset_type="source_code",
+            confidence=confidence,
             evidence=f"{path}:{line}: Crypto library loaded dynamically; the algorithm is not visible to pattern rules",
         )
     )
@@ -40,9 +49,14 @@ def hit(location="repo/payments/vault.py#dynamic-crypto-import-1", line=6, confi
 
 def known(location="repo/payments/keys.py#rsa-keygen-1"):
     return Finding.model_validate(
-        finding_dict(collector="code", location=location, function="key_generation",
-                     quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
-                     asset_type="source_code")
+        finding_dict(
+            collector="code",
+            location=location,
+            function="key_generation",
+            quantum_risk="hndl",
+            policy_rule="nist/classical-key-establishment",
+            asset_type="source_code",
+        )
     )
 
 
@@ -57,10 +71,16 @@ class Recorder:
         return self.answer(call) if callable(self.answer) else self.answer
 
 
-def verdict(finding, verdict="true_positive", algorithm="ECDSA", function="key_generation",
-            key_size=256):
-    return {"id": finding.id, "verdict": verdict, "algorithm": algorithm,
-            "function": function, "key_size": key_size}
+def verdict(
+    finding, verdict="true_positive", algorithm="ECDSA", function="key_generation", key_size=256
+):
+    return {
+        "id": finding.id,
+        "verdict": verdict,
+        "algorithm": algorithm,
+        "function": function,
+        "key_size": key_size,
+    }
 
 
 def test_a_true_positive_is_reclassified_by_the_policy(engagement, policy):
@@ -77,7 +97,9 @@ def test_a_true_positive_is_reclassified_by_the_policy(engagement, policy):
     assert resolved.crypto.policy_rule == "nist/classical-key-establishment"
     assert resolved.confidence == "medium"
     assert resolved.triage.model_dump() == {
-        "verdict": "true_positive", "original_id": wrapped.id, "original_algorithm": "unknown",
+        "verdict": "true_positive",
+        "original_id": wrapped.id,
+        "original_algorithm": "unknown",
     }
     assert resolved.evidence.startswith(wrapped.evidence)
     assert "triage resolved this to ECDSA 256, key_generation" in resolved.evidence
@@ -88,13 +110,18 @@ def test_a_true_positive_is_reclassified_by_the_policy(engagement, policy):
 def test_one_call_per_repo_confined_to_that_repo(engagement, policy):
     a = hit()
     b = hit("repo/auth/loader.js#dynamic-crypto-import-1", line=3)
-    runner = Recorder(lambda call: {"results": [
-        verdict(f, "undetermined", "unknown", "unknown", None)
-        for f in (a, b) if f.id in call.prompt
-    ]})
+    runner = Recorder(
+        lambda call: {
+            "results": [
+                verdict(f, "undetermined", "unknown", "unknown", None)
+                for f in (a, b)
+                if f.id in call.prompt
+            ]
+        }
+    )
     triage([a, b, known()], engagement, policy, runner)
     assert [c.label for c in runner.calls] == ["repo/auth", "repo/payments"]
-    for call, name in zip(runner.calls, ["auth", "payments"]):
+    for call, name in zip(runner.calls, ["auth", "payments"], strict=True):
         assert call.skill == "pqc-triage"
         assert [root.name for root in call.roots] == [name]
         assert call.schema == schema(policy)
@@ -104,11 +131,17 @@ def test_only_low_confidence_repo_findings_that_are_not_yet_triaged_are_sent(eng
     network = Finding.model_validate(finding_dict(confidence="low"))
     elsewhere = hit("repo/not-in-scope/x.py#dynamic-crypto-import-1")
     runner = Recorder({"results": []})
-    findings, notes = triage([known(), network, elsewhere, hit(confidence="medium")],
-                             engagement, policy, runner)
+    findings, notes = triage(
+        [known(), network, elsewhere, hit(confidence="medium")], engagement, policy, runner
+    )
     assert runner.calls == []
     assert notes == []
-    done, _ = triage([hit()], engagement, policy, Recorder({"results": [verdict(hit(), "undetermined", "unknown", "unknown", None)]}))
+    done, _ = triage(
+        [hit()],
+        engagement,
+        policy,
+        Recorder({"results": [verdict(hit(), "undetermined", "unknown", "unknown", None)]}),
+    )
     again = Recorder({"results": []})
     triage(done, engagement, policy, again)
     assert again.calls == []
@@ -191,13 +224,20 @@ def test_a_runtime_failure_is_a_note_and_other_repos_still_run(engagement, polic
 def test_resolving_to_an_id_that_already_exists_leaves_the_hit_undetermined(engagement, policy):
     wrapped = hit()
     twin = Finding.model_validate(
-        finding_dict(collector="code", location=wrapped.asset.location,
-                     function="key_generation", algorithm="ECDSA", key_size=256,
-                     quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
-                     asset_type="source_code")
+        finding_dict(
+            collector="code",
+            location=wrapped.asset.location,
+            function="key_generation",
+            algorithm="ECDSA",
+            key_size=256,
+            quantum_risk="hndl",
+            policy_rule="nist/classical-key-establishment",
+            asset_type="source_code",
+        )
     )
-    findings, _ = triage([wrapped, twin], engagement, policy,
-                         Recorder({"results": [verdict(wrapped)]}))
+    findings, _ = triage(
+        [wrapped, twin], engagement, policy, Recorder({"results": [verdict(wrapped)]})
+    )
     assert len({f.id for f in findings}) == 2
     kept = next(f for f in findings if f.id == wrapped.id)
     assert kept.triage.verdict == "undetermined"

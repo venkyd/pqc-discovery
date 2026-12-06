@@ -10,6 +10,7 @@ engagement names:
 
 It issues read verbs only and never uses the machine's current context.
 """
+
 from __future__ import annotations
 
 import base64
@@ -19,8 +20,8 @@ import logging
 import re
 import shutil
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional
 
 from pqc.certs import certificate_draft, pem_certificates
 from pqc.collectors.base import CollectorError, register
@@ -37,7 +38,7 @@ READ_VERBS = {"get"}
 CLUSTER_ISSUER_NAMESPACE = "cert-manager"
 # Prints only each secret's name and certificate. tls.key is never requested
 # from kubectl's output, so private keys do not enter this process.
-SECRET_JSONPATH = r'{range .items[*]}{.metadata.name}{"\t"}{.data.tls\.crt}{"\n"}{end}'
+SECRET_JSONPATH = r'{range .items[*]}{.metadata.name}{"\t"}{.data.tls\.crt}{"\n"}{end}'  # noqa: S105
 ISSUER_KINDS = ("ca", "selfSigned", "acme", "vault", "venafi")
 LIBRARY_PACKAGES = [
     ("OpenSSL", re.compile(r"openssl|openssl-libs|libssl[\w.\-]*|libcrypto[\w.\-]*")),
@@ -51,7 +52,7 @@ class KubectlError(CollectorError):
     pass
 
 
-def kubectl(target: dict, args: list[str], namespace: Optional[str] = None) -> str:
+def kubectl(target: dict, args: list[str], namespace: str | None = None) -> str:
     if not args or args[0] not in READ_VERBS:
         raise CollectorError(f"refusing kubectl {args[:1]}: the collector only issues read verbs")
     binary = shutil.which("kubectl")
@@ -131,7 +132,10 @@ def link_ingresses(drafts: list[dict], context: str, namespace: str, ingresses: 
             for draft in drafts:
                 if draft["asset"]["location"].startswith(prefix):
                     draft.setdefault("relations", []).append(
-                        {"type": "protects", "target": f"k8s/{context}/ns/{namespace}/ingress/{name}"}
+                        {
+                            "type": "protects",
+                            "target": f"k8s/{context}/ns/{namespace}/ingress/{name}",
+                        }
                     )
 
 
@@ -149,7 +153,7 @@ def link_certificates(drafts: list[dict], context: str, namespace: str, certific
                 draft.setdefault("relations", []).append({"type": "depends_on", "target": config})
 
 
-def _issuer_location(context: str, namespace: Optional[str], name: str) -> str:
+def _issuer_location(context: str, namespace: str | None, name: str) -> str:
     if namespace is None:
         return f"k8s/{context}/clusterissuer/{name}"
     return f"k8s/{context}/ns/{namespace}/issuer/{name}"
@@ -170,8 +174,10 @@ def certificate_config_drafts(context: str, namespace: str, certificates: dict) 
         if issuer.get("name"):
             issuer_namespace = None if issuer.get("kind") == "ClusterIssuer" else namespace
             relations.append(
-                {"type": "depends_on",
-                 "target": _issuer_location(context, issuer_namespace, issuer["name"])}
+                {
+                    "type": "depends_on",
+                    "target": _issuer_location(context, issuer_namespace, issuer["name"]),
+                }
             )
         evidence = f"cert-manager Certificate {namespace}/{name} requests {algorithm}"
         if key_size:
@@ -180,7 +186,8 @@ def certificate_config_drafts(context: str, namespace: str, certificates: dict) 
             evidence += " (cert-manager default; spec.privateKey.algorithm is not set)"
         draft = {
             "asset": {
-                "type": "certificate_config", "name": f"{namespace}/{name}",
+                "type": "certificate_config",
+                "name": f"{namespace}/{name}",
                 "environment": "kubernetes",
                 "location": f"k8s/{context}/ns/{namespace}/certificate/{name}",
             },
@@ -195,7 +202,7 @@ def certificate_config_drafts(context: str, namespace: str, certificates: dict) 
 
 
 def issuer_drafts(
-    context: str, namespace: Optional[str], issuers: dict, certs_by_location: dict[str, dict]
+    context: str, namespace: str | None, issuers: dict, certs_by_location: dict[str, dict]
 ) -> list[dict]:
     """An issuer signs with its CA key. That key is visible only for CA issuers
     whose secret is in a scoped namespace; otherwise the algorithm is unknown."""
@@ -250,7 +257,7 @@ def issuer_drafts(
     return drafts
 
 
-def _rsa_bits(modulus: str) -> Optional[int]:
+def _rsa_bits(modulus: str) -> int | None:
     try:
         raw = base64.urlsafe_b64decode(modulus + "=" * (-len(modulus) % 4))
     except (binascii.Error, ValueError):
@@ -276,7 +283,8 @@ def jwks_drafts(context: str, jwks: dict) -> list[dict]:
         drafts.append(
             {
                 "asset": {
-                    "type": "key", "name": "service-account-signing-key",
+                    "type": "key",
+                    "name": "service-account-signing-key",
                     "environment": "kubernetes",
                     "location": f"k8s/{context}/service-account-issuer/key/{index}",
                 },
@@ -316,7 +324,8 @@ def library_drafts(image: str, sbom: dict, pod_locations: list[str]) -> list[dic
         seen.add(package)
         draft = {
             "asset": {
-                "type": "library", "name": f"{package} {version}",
+                "type": "library",
+                "name": f"{package} {version}",
                 "environment": "kubernetes",
                 "location": f"image/{image}/library/{package}",
             },
@@ -365,8 +374,9 @@ class _Reader:
         self.succeeded = 0
         self.failures: list[str] = []
 
-    def get(self, args: list[str], namespace: Optional[str], what: str,
-            absent_ok: bool = False) -> Optional[str]:
+    def get(
+        self, args: list[str], namespace: str | None, what: str, absent_ok: bool = False
+    ) -> str | None:
         try:
             out = kubectl(self.target, args, namespace)
         except KubectlError as exc:
@@ -379,8 +389,9 @@ class _Reader:
         self.succeeded += 1
         return out
 
-    def json(self, args: list[str], namespace: Optional[str], what: str,
-             absent_ok: bool = False) -> dict:
+    def json(
+        self, args: list[str], namespace: str | None, what: str, absent_ok: bool = False
+    ) -> dict:
         out = self.get(args, namespace, what, absent_ok)
         return _json(out) if out is not None else {}
 
@@ -396,44 +407,72 @@ class K8sCollector:
             reader = _Reader(target)
             cert_drafts: list[dict] = []
             config_drafts: list[dict] = []
-            issuers: list[tuple[Optional[str], dict]] = []
+            issuers: list[tuple[str | None, dict]] = []
             images: dict[str, list[str]] = {}
 
             for namespace in target["namespaces"]:
                 listed = reader.get(
-                    ["get", "secrets", "--field-selector=type=kubernetes.io/tls",
-                     "-o", f"jsonpath={SECRET_JSONPATH}"],
-                    namespace, f"namespace {namespace}",
+                    [
+                        "get",
+                        "secrets",
+                        "--field-selector=type=kubernetes.io/tls",
+                        "-o",
+                        f"jsonpath={SECRET_JSONPATH}",
+                    ],
+                    namespace,
+                    f"namespace {namespace}",
                 )
                 if listed is None:
                     continue  # nothing else in this namespace is attempted
                 where = f"in namespace {namespace}"
                 secrets = secret_drafts(context, namespace, listed)
                 link_ingresses(
-                    secrets, context, namespace,
-                    reader.json(["get", "ingresses.networking.k8s.io", "-o", "json"],
-                                namespace, f"ingresses {where}"),
+                    secrets,
+                    context,
+                    namespace,
+                    reader.json(
+                        ["get", "ingresses.networking.k8s.io", "-o", "json"],
+                        namespace,
+                        f"ingresses {where}",
+                    ),
                 )
                 certificates = reader.json(
                     ["get", "certificates.cert-manager.io", "-o", "json"],
-                    namespace, f"cert-manager certificates {where}", absent_ok=True,
+                    namespace,
+                    f"cert-manager certificates {where}",
+                    absent_ok=True,
                 )
                 link_certificates(secrets, context, namespace, certificates)
                 cert_drafts += secrets
                 config_drafts += certificate_config_drafts(context, namespace, certificates)
-                issuers.append((namespace, reader.json(
-                    ["get", "issuers.cert-manager.io", "-o", "json"],
-                    namespace, f"cert-manager issuers {where}", absent_ok=True,
-                )))
+                issuers.append(
+                    (
+                        namespace,
+                        reader.json(
+                            ["get", "issuers.cert-manager.io", "-o", "json"],
+                            namespace,
+                            f"cert-manager issuers {where}",
+                            absent_ok=True,
+                        ),
+                    )
+                )
                 pods = reader.json(["get", "pods", "-o", "json"], namespace, f"pods {where}")
                 for image, locations in pod_images(context, namespace, pods).items():
                     images.setdefault(image, []).extend(locations)
-            issuers.append((None, reader.json(
-                ["get", "clusterissuers.cert-manager.io", "-o", "json"],
-                None, "cert-manager cluster issuers", absent_ok=True,
-            )))
-            jwks = reader.json(["get", "--raw", "/openid/v1/jwks"], None,
-                               "the service-account signing key")
+            issuers.append(
+                (
+                    None,
+                    reader.json(
+                        ["get", "clusterissuers.cert-manager.io", "-o", "json"],
+                        None,
+                        "cert-manager cluster issuers",
+                        absent_ok=True,
+                    ),
+                )
+            )
+            jwks = reader.json(
+                ["get", "--raw", "/openid/v1/jwks"], None, "the service-account signing key"
+            )
             if reader.succeeded == 0 and reader.failures:
                 raise CollectorError(reader.failures[0])
 

@@ -1,5 +1,6 @@
 """The blueprint's structure, and that what it names exists. It does not judge
 the prose; it stops the documents drifting from the tool."""
+
 import re
 from pathlib import Path
 
@@ -9,16 +10,39 @@ from pqc.cli import build_parser
 from pqc.policy import load_policy
 
 ROOT = Path("blueprint")
-DOCS = ["README.md", "playbook.md", "tiers.md", "remediation-patterns.md",
-        "adoption-guide.md", "engagement-kit.md", "discovery-guide.md",
-        "leadership-brief.md", "vendor-neutrality.md", "risks-and-roadblocks.md",
-        "brief.md", "worked-example.md"]
-PHASES = ["Scope and authorise", "Discover", "Enrich and rank", "Plan", "Migrate",
-          "Keep current"]
-PATTERNS = ["tls-key-exchange", "certificate", "code-key-generation", "code-signing",
-            "library-upgrade", "directory-trust", "vendor-controlled", "needs-triage"]
-PARTS = ["**Applies to:**", "**Options:**", "**Interim step:**", "**Typical effort:**",
-         "**Verify:**", "**In the lab:**"]
+DOCS = [
+    "README.md",
+    "playbook.md",
+    "tiers.md",
+    "remediation-patterns.md",
+    "adoption-guide.md",
+    "engagement-kit.md",
+    "discovery-guide.md",
+    "leadership-brief.md",
+    "vendor-neutrality.md",
+    "risks-and-roadblocks.md",
+    "brief.md",
+    "worked-example.md",
+]
+PHASES = ["Scope and authorise", "Discover", "Enrich and rank", "Plan", "Migrate", "Keep current"]
+PATTERNS = [
+    "tls-key-exchange",
+    "certificate",
+    "code-key-generation",
+    "code-signing",
+    "library-upgrade",
+    "directory-trust",
+    "vendor-controlled",
+    "needs-triage",
+]
+PARTS = [
+    "**Applies to:**",
+    "**Options:**",
+    "**Interim step:**",
+    "**Typical effort:**",
+    "**Verify:**",
+    "**In the lab:**",
+]
 
 
 def read(name):
@@ -30,7 +54,7 @@ def sections(text, level="## "):
     found, current = {}, None
     for line in text.splitlines():
         if line.startswith(level):
-            current = line[len(level):].strip()
+            current = line[len(level) :].strip()
             found[current] = []
         elif current is not None:
             found[current].append(line)
@@ -67,8 +91,14 @@ def test_the_tiers_table_has_a_row_for_every_phase_and_three_sizes():
     first_cells = [r.strip("|").split("|")[0].strip() for r in rows]
     for phase in PHASES:
         assert phase in first_cells, phase
-    for topic in ("Collectors", "Engagement files", "Model mode", "Backlog owner",
-                  "Governance", "Drift check"):
+    for topic in (
+        "Collectors",
+        "Engagement files",
+        "Model mode",
+        "Backlog owner",
+        "Governance",
+        "Drift check",
+    ):
         assert topic in first_cells, topic
 
 
@@ -96,8 +126,10 @@ def test_every_risk_that_scores_maps_to_a_pattern():
 def commands():
     parser = build_parser()
     actions = next(a for a in parser._actions if a.dest == "command")
-    return {name: {flag for action in sub._actions for flag in action.option_strings}
-            for name, sub in actions.choices.items()}
+    return {
+        name: {flag for action in sub._actions for flag in action.option_strings}
+        for name, sub in actions.choices.items()
+    }
 
 
 @pytest.mark.parametrize("name", DOCS)
@@ -112,7 +144,10 @@ def test_every_pqc_command_and_flag_named_exists(name):
 
 @pytest.mark.parametrize("name", DOCS)
 def test_every_repo_path_named_exists(name):
-    for path in re.findall(r"`((?:pqc|policy|engagements|lab|skills|evals|rules|tests|blueprint|schema|docs|\.github)/[^`\s<>*]+)`", read(name)):
+    for path in re.findall(
+        r"`((?:pqc|policy|engagements|lab|skills|evals|rules|tests|blueprint|schema|docs|\.github)/[^`\s<>*]+)`",
+        read(name),
+    ):
         assert Path(path).exists(), f"{name}: {path}"
 
 
@@ -124,19 +159,36 @@ def test_no_placeholders_or_invented_clients(name):
 
 
 REQUIRED_SECTIONS = {
-    "discovery-guide.md": ["What needs migrating", "Two directions",
-                           "Surfaces and collectors", "Where cryptography lives",
-                           "What every finding must carry", "Judging completeness",
-                           "Common mistakes"],
-    "leadership-brief.md": ["Why now", "Decisions only leadership can take",
-                            "What to ask for each quarter", "What to expect",
-                            "First ninety days"],
-    "vendor-neutrality.md": ["Principles", "How this repo applies them",
-                             "Where this repo is not neutral yet",
-                             "Evaluating a vendor tool", "Questions for every supplier",
-                             "Contract points", "Avoiding new lock-in"],
-    "risks-and-roadblocks.md": ["Technical issues", "Organisational roadblocks",
-                                "What the tool cannot tell you"],
+    "discovery-guide.md": [
+        "What needs migrating",
+        "Two directions",
+        "Surfaces and collectors",
+        "Where cryptography lives",
+        "What every finding must carry",
+        "Judging completeness",
+        "Common mistakes",
+    ],
+    "leadership-brief.md": [
+        "Why now",
+        "Decisions only leadership can take",
+        "What to ask for each quarter",
+        "What to expect",
+        "First ninety days",
+    ],
+    "vendor-neutrality.md": [
+        "Principles",
+        "How this repo applies them",
+        "Where this repo is not neutral yet",
+        "Evaluating a vendor tool",
+        "Questions for every supplier",
+        "Contract points",
+        "Avoiding new lock-in",
+    ],
+    "risks-and-roadblocks.md": [
+        "Technical issues",
+        "Organisational roadblocks",
+        "What the tool cannot tell you",
+    ],
     "adoption-guide.md": ["Fast start"],
 }
 
@@ -185,8 +237,9 @@ def unknown_names(text):
     names = set(PATTERNS) | set(graph.QUERIES) | skills | OTHER_NAMES
     unknown = []
     for span in re.findall(r"`([^`\n]+)`", text):
-        unknown += [flag for flag in re.findall(r"(?<![\w-])--[a-z][a-z-]*", span)
-                    if flag not in flags]
+        unknown += [
+            flag for flag in re.findall(r"(?<![\w-])--[a-z][a-z-]*", span) if flag not in flags
+        ]
         if re.fullmatch(r"[a-z]+(?:-[a-z]+)+", span) and span not in names:
             unknown.append(span)
     return unknown
@@ -194,18 +247,27 @@ def unknown_names(text):
 
 @pytest.mark.parametrize(
     "text",
-    ["run it with `--no-llm`", "accept with `--purge`", "the `--without-model` flag of `pqc run`",
-     "the `internet-nonexistent` query", "the `pqc-kickoff` skill", "`pqc run X --only code --fast`"],
+    [
+        "run it with `--no-llm`",
+        "accept with `--purge`",
+        "the `--without-model` flag of `pqc run`",
+        "the `internet-nonexistent` query",
+        "the `pqc-kickoff` skill",
+        "`pqc run X --only code --fast`",
+    ],
 )
 def test_the_name_check_rejects_what_does_not_exist(text):
     assert unknown_names(text)
 
 
 def test_the_name_check_accepts_what_exists():
-    assert unknown_names(
-        "`--no-model`, `--prune`, `depends-on`, `tls-key-exchange`, `pqc-engagement`, "
-        "`pqc graph E depends-on --asset L`, `model_mode: off`, `no_pqc_support`"
-    ) == []
+    assert (
+        unknown_names(
+            "`--no-model`, `--prune`, `depends-on`, `tls-key-exchange`, `pqc-engagement`, "
+            "`pqc graph E depends-on --asset L`, `model_mode: off`, `no_pqc_support`"
+        )
+        == []
+    )
 
 
 @pytest.mark.parametrize("name", DOCS)
@@ -232,17 +294,23 @@ def test_validate_is_not_said_to_list_everything_without_the_registry_caveat(nam
     assert "registr" in sections(read(name))[section]
 
 
-
-
 def test_the_blueprint_describes_the_aws_collector_and_its_gaps():
-    rows = [line for line in read("discovery-guide.md").splitlines()
-            if line.startswith("| Cloud provider services")]
+    rows = [
+        line
+        for line in read("discovery-guide.md").splitlines()
+        if line.startswith("| Cloud provider services")
+    ]
     assert len(rows) == 1 and "`aws` collector" in rows[0]
     assert "CloudFront" in rows[0] and "Classic" in rows[0]
     credentials = sections(read("adoption-guide.md"))["Read-only credentials"]
     row = next(line for line in credentials.splitlines() if line.startswith("| `aws`"))
-    for action in ("kms:ListKeys", "kms:DescribeKey", "acm:DescribeCertificate",
-                   "elasticloadbalancing:DescribeListeners", "sts:GetCallerIdentity"):
+    for action in (
+        "kms:ListKeys",
+        "kms:DescribeKey",
+        "acm:DescribeCertificate",
+        "elasticloadbalancing:DescribeListeners",
+        "sts:GetCallerIdentity",
+    ):
         assert action in row, action
     assert "stretch goal" not in read("discovery-guide.md")
 
@@ -274,5 +342,7 @@ def test_the_worked_example_is_marked_fictional_and_its_files_are_valid(tmp_path
     assert AcceptedFile.model_validate(by_key["accepted"]).accepted
     assert CommitmentsFile.model_validate(by_key["commitments"]).commitments
     # Every host in the example is under a reserved name; nothing real can be contacted.
-    assert all(host.split(":")[0].endswith(".example")
-               for host in engagement.scope.tls + engagement.scope.ldap)
+    assert all(
+        host.split(":")[0].endswith(".example")
+        for host in engagement.scope.tls + engagement.scope.ldap
+    )

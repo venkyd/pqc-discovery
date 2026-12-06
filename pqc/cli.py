@@ -1,4 +1,5 @@
 """Command line entry point: pqc run | eval | graph | drift | validate."""
+
 from __future__ import annotations
 
 import argparse
@@ -6,16 +7,15 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Optional
 
 import pqc.collectors  # noqa: F401  (registers built-in collectors)
 from pqc import drift, graph
 from pqc.accept import AcceptError, load_accepted
-from pqc.commitments import load_commitments
 from pqc.agents import AgentLog, Runner, SdkRunner
 from pqc.assess import assess
 from pqc.cbom import build_cbom
 from pqc.collectors.base import UnknownCollector, get
+from pqc.commitments import load_commitments
 from pqc.engagement import EngagementError, load_engagement
 from pqc.engine import run, write_outputs
 from pqc.evaluate import evaluate, load_ground_truth
@@ -28,7 +28,7 @@ def _out_dir(engagement_path: str) -> Path:
     return Path(engagement_path).parent / "out"
 
 
-def make_runner(engagement, out_dir: Path, no_model: bool) -> Optional[Runner]:
+def make_runner(engagement, out_dir: Path, no_model: bool) -> Runner | None:
     """The model runner for this run, or None when the model is not to be used."""
     log_path = Path(out_dir) / "agent_log.jsonl"
     if no_model or engagement.model_mode == "off":
@@ -59,7 +59,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
     interrupted = False
     try:
         assessment = assess(
-            result.findings, engagement, policy, make_runner(engagement, out_dir, args.no_model),
+            result.findings,
+            engagement,
+            policy,
+            make_runner(engagement, out_dir, args.no_model),
             **marking,
         )
     except (Exception, KeyboardInterrupt) as exc:
@@ -79,8 +82,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
     )
     graph.build(result.findings, out_dir / "graph.db")
     (out_dir / "report.md").write_text(
-        build_report(engagement, result.run_id, result.surfaces, assessment.findings,
-                     assessment.notes, assessment.narrative)
+        build_report(
+            engagement,
+            result.run_id,
+            result.surfaces,
+            assessment.findings,
+            assessment.notes,
+            assessment.narrative,
+        )
     )
     issues_dir = out_dir / "issues"
     issues_dir.mkdir(exist_ok=True)
@@ -125,7 +134,9 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     findings = [Finding.model_validate(f) for f in json.loads(findings_path.read_text())]
     result = evaluate(findings, items)
 
-    print(f"{'collector':10} {'expected':>8} {'detected':>8} {'recall':>7} {'findings':>8} {'precision':>9}")
+    print(
+        f"{'collector':10} {'expected':>8} {'detected':>8} {'recall':>7} {'findings':>8} {'precision':>9}"
+    )
     for row in result.rows:
         print(
             f"{row.collector:10} {row.expected:>8} {row.detected:>8} {row.recall:>7.0%} "
@@ -146,9 +157,7 @@ def _cmd_graph(args: argparse.Namespace) -> int:
         return 0
     path = _out_dir(args.engagement) / "graph.db"
     if not path.is_file():
-        print(
-            f"error: {path} not found; run `pqc run {args.engagement}` first", file=sys.stderr
-        )
+        print(f"error: {path} not found; run `pqc run {args.engagement}` first", file=sys.stderr)
         return 2
     try:
         columns, rows = graph.run_query(path, args.query, args.asset)
@@ -166,7 +175,8 @@ def _cmd_graph(args: argparse.Namespace) -> int:
 def _cmd_drift(args: argparse.Namespace) -> int:
     out_dir = _out_dir(args.engagement)
     baseline_path = (
-        Path(args.baseline) if args.baseline
+        Path(args.baseline)
+        if args.baseline
         else Path(args.engagement).parent / "baseline" / "cbom.json"
     )
     accept = f"pqc drift {args.engagement} --accept"
@@ -237,8 +247,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         for target in targets:
             print(f"  {plain(target)}")
         if targets and collector.scope_kind == "kubernetes":
-            print("  also contacts: the registry of each pod image in these namespaces, "
-                  "to read the libraries inside")
+            print(
+                "  also contacts: the registry of each pod image in these namespaces, "
+                "to read the libraries inside"
+            )
         if not targets:
             warnings.append(
                 f"collector {collector.name} has no {collector.scope_kind} targets in scope"
@@ -250,12 +262,15 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     for location, exposure in engagement.exposure.items():
         print(f"declared exposure: {plain(location)} is {exposure}")
     for location, facts in engagement.assets.items():
-        said = ", ".join(f"{name} {plain(value)}"
-                         for name, value in facts.model_dump(exclude_none=True).items())
+        said = ", ".join(
+            f"{name} {plain(value)}" for name, value in facts.model_dump(exclude_none=True).items()
+        )
         print(f"declared for {plain(location)}: {said}")
     if acceptances:
-        print(f"accepted.yaml: {len(acceptances)} finding{'s' if len(acceptances) != 1 else ''} "
-              "accepted and held out of the backlog")
+        print(
+            f"accepted.yaml: {len(acceptances)} finding{'s' if len(acceptances) != 1 else ''} "
+            "accepted and held out of the backlog"
+        )
     if pledges:
         print(f"commitments.yaml: {len(pledges)} commitment{'s' if len(pledges) != 1 else ''}")
     if engagement.model_mode == "on":
@@ -277,11 +292,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     run_parser = sub.add_parser("run", help="run collectors for an engagement")
     run_parser.add_argument("engagement", help="path to engagement.yaml")
+    run_parser.add_argument("--only", action="append", help="run only this collector (repeatable)")
     run_parser.add_argument(
-        "--only", action="append", help="run only this collector (repeatable)"
-    )
-    run_parser.add_argument(
-        "--no-model", action="store_true",
+        "--no-model",
+        action="store_true",
         help="skip the model steps for this run, whatever the engagement file says",
     )
     run_parser.set_defaults(func=_cmd_run)
@@ -304,15 +318,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--baseline", help="baseline CBOM (default: baseline/cbom.json beside the engagement)"
     )
     drift_parser.add_argument(
-        "--accept", action="store_true",
+        "--accept",
+        action="store_true",
         help="add the last run's findings to the baseline instead of comparing",
     )
     drift_parser.add_argument(
-        "--prune", action="store_true",
+        "--prune",
+        action="store_true",
         help="with --accept: also drop baseline entries the run examined and did not find",
     )
     drift_parser.add_argument(
-        "--fail-on", choices=["at-risk", "any"], default="at-risk",
+        "--fail-on",
+        choices=["at-risk", "any"],
+        default="at-risk",
         help="at-risk: fail on new hndl or signature findings (default); any: on any difference",
     )
     drift_parser.add_argument("--report", help="also write the comparison as markdown here")
@@ -325,7 +343,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     args = build_parser().parse_args(argv)
     return args.func(args)

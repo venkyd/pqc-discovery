@@ -3,26 +3,24 @@
 Certificates are public. Nothing here reads, returns or logs key material: only
 CERTIFICATE blocks are extracted from text, and drafts never contain PEM.
 """
+
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
-_PEM_CERTIFICATE = re.compile(
-    r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.S
-)
+_PEM_CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.S)
 
 
 def pem_certificates(text: str) -> list[str]:
     return _PEM_CERTIFICATE.findall(text)
 
 
-def public_key_algorithm(cert: x509.Certificate) -> tuple[str, Optional[int]]:
+def public_key_algorithm(cert: x509.Certificate) -> tuple[str, int | None]:
     try:
         key = cert.public_key()
     except (UnsupportedAlgorithm, ValueError):
@@ -45,11 +43,13 @@ def certificate_draft(
     name: str,
     environment: str,
     described_as: str,
-    protocol: Optional[str] = None,
+    protocol: str | None = None,
 ) -> dict:
     asset = {
-        "type": "tls_certificate", "name": name,
-        "environment": environment, "location": location,
+        "type": "tls_certificate",
+        "name": name,
+        "environment": environment,
+        "location": location,
     }
     crypto: dict = {"function": "signature", "algorithm": "unknown"}
     if protocol:

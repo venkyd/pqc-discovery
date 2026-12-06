@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -8,7 +8,7 @@ from pqc.engagement import Engagement
 from pqc.engine import run, write_outputs
 from pqc.policy import load_policy
 
-NOW = datetime(2026, 12, 5, 10, 0, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 5, 10, 0, 0, tzinfo=UTC)
 
 
 def draft(target, algorithm="RSA", function="signature", key_size=2048, **extra):
@@ -92,7 +92,7 @@ def test_run_finalizes_drafts(engagement, policy, fake):
 def test_findings_are_sorted_by_id_and_stable_across_runs(engagement, policy, fake):
     fake()
     first = run(engagement, policy, now=NOW)
-    second = run(engagement, policy, now=datetime(2027, 1, 1, tzinfo=timezone.utc))
+    second = run(engagement, policy, now=datetime(2027, 1, 1, tzinfo=UTC))
     ids = [f.id for f in first.findings]
     assert ids == sorted(ids)
     assert ids == [f.id for f in second.findings]
@@ -169,8 +169,12 @@ def test_collector_with_no_targets_is_reported(policy, fake):
     fake()
     eng = Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist",
-            "model_mode": "off", "scope": {}, "collectors": ["fake"],
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {},
+            "collectors": ["fake"],
         }
     )
     result = run(eng, policy, now=NOW)
@@ -202,8 +206,10 @@ def test_write_outputs(engagement, policy, fake, tmp_path):
 def library_draft(target, version="1.1.1t-r2"):
     return {
         "asset": {
-            "type": "library", "name": f"libcrypto1.1 {version}",
-            "environment": "kubernetes", "location": f"image/{target}/library/libcrypto1.1",
+            "type": "library",
+            "name": f"libcrypto1.1 {version}",
+            "environment": "kubernetes",
+            "location": f"image/{target}/library/libcrypto1.1",
         },
         "crypto": {"function": "library", "algorithm": "OpenSSL"},
         "library": {"name": "OpenSSL", "version": version, "package": "libcrypto1.1"},
@@ -234,8 +240,13 @@ def test_library_id_does_not_change_when_the_version_does(engagement, policy, fa
 def exposed_engagement(exposure):
     return Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
-            "scope": {"tls": ["a:1", "b:2"]}, "collectors": ["fake"], "exposure": exposure,
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {"tls": ["a:1", "b:2"]},
+            "collectors": ["fake"],
+            "exposure": exposure,
         }
     )
 
@@ -251,11 +262,7 @@ def test_declared_exposure_is_applied(policy, fake):
 
 
 def test_exposure_set_by_a_collector_is_not_overridden(policy, fake):
-    fake(
-        make=lambda t: [
-            draft(t, enrichment={"exposure": "internal", "sources": ["collector"]})
-        ]
-    )
+    fake(make=lambda t: [draft(t, enrichment={"exposure": "internal", "sources": ["collector"]})])
     result = run(exposed_engagement({"tls": "internet"}), policy, now=NOW)
     assert {f.enrichment.exposure for f in result.findings} == {"internal"}
     assert all(f.enrichment.sources == ["collector"] for f in result.findings)
@@ -280,8 +287,13 @@ def test_findings_gathered_before_a_collector_fails_are_kept(engagement, policy,
 def declared_engagement(assets, exposure=None):
     return Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
-            "scope": {"tls": ["a:1", "b:2"]}, "collectors": ["fake"], "assets": assets,
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {"tls": ["a:1", "b:2"]},
+            "collectors": ["fake"],
+            "assets": assets,
             "exposure": exposure or {},
         }
     )
@@ -289,26 +301,49 @@ def declared_engagement(assets, exposure=None):
 
 def test_declared_facts_fill_what_is_unknown_and_say_where_they_came_from(policy, fake):
     fake()
-    result = run(declared_engagement(
-        {"tls/a:1": {"owner": "platform", "shelf_life_years": 7,
-                     "changeability": "configuration", "data_class": "customer"}},
-        exposure={"tls/a:1": "internet"}), policy, now=NOW)
+    result = run(
+        declared_engagement(
+            {
+                "tls/a:1": {
+                    "owner": "platform",
+                    "shelf_life_years": 7,
+                    "changeability": "configuration",
+                    "data_class": "customer",
+                }
+            },
+            exposure={"tls/a:1": "internet"},
+        ),
+        policy,
+        now=NOW,
+    )
     by_name = {f.asset.name: f.enrichment for f in result.findings}
     a = by_name["a:1"]
     assert (a.owner, a.shelf_life_years, a.changeability, a.data_class, a.exposure) == (
-        "platform", 7, "configuration", "customer", "internet")
+        "platform",
+        7,
+        "configuration",
+        "customer",
+        "internet",
+    )
     assert a.sources == [
-        "engagement.yaml exposure", "engagement.yaml assets: owner",
-        "engagement.yaml assets: data_class", "engagement.yaml assets: shelf_life_years",
-        "engagement.yaml assets: changeability"]
+        "engagement.yaml exposure",
+        "engagement.yaml assets: owner",
+        "engagement.yaml assets: data_class",
+        "engagement.yaml assets: shelf_life_years",
+        "engagement.yaml assets: changeability",
+    ]
     assert by_name["b:2"].owner == "unknown" and by_name["b:2"].sources == []
 
 
 def test_a_fact_set_by_a_collector_is_not_overridden_by_a_declaration(policy, fake):
-    fake(make=lambda t: [draft(t, enrichment={"changeability": "vendor",
-                                              "sources": ["collector"]})])
-    result = run(declared_engagement(
-        {"tls": {"changeability": "configuration", "owner": "platform"}}), policy, now=NOW)
+    fake(
+        make=lambda t: [draft(t, enrichment={"changeability": "vendor", "sources": ["collector"]})]
+    )
+    result = run(
+        declared_engagement({"tls": {"changeability": "configuration", "owner": "platform"}}),
+        policy,
+        now=NOW,
+    )
     for finding in result.findings:
         assert finding.enrichment.changeability == "vendor"
         assert finding.enrichment.owner == "platform"
@@ -319,9 +354,14 @@ def test_a_declared_shelf_life_and_changeability_are_not_assumed_when_scoring(po
     from pqc.scoring import score_findings
 
     fake(make=lambda t: [draft(t, algorithm="X25519", function="key_exchange", key_size=None)])
-    result = run(declared_engagement(
-        {"tls/a:1": {"shelf_life_years": 7, "changeability": "configuration"}},
-        exposure={"tls": "internet"}), policy, now=NOW)
+    result = run(
+        declared_engagement(
+            {"tls/a:1": {"shelf_life_years": 7, "changeability": "configuration"}},
+            exposure={"tls": "internet"},
+        ),
+        policy,
+        now=NOW,
+    )
     by_name = {f.asset.name: f for f in score_findings(result.findings, policy)}
     assert by_name["a:1"].score_detail.assumed == []
     assert by_name["a:1"].score_detail.effort == "low"

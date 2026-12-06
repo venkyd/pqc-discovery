@@ -3,9 +3,10 @@
 Tries LDAPS (TLS from the first byte), then StartTLS on a plain LDAP port. It
 performs a handshake only; it never binds to or queries the directory.
 """
+
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 from pqc.collectors import tls
 from pqc.collectors.base import CollectorError, register

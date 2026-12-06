@@ -109,13 +109,15 @@ def test_known_algorithms_are_sorted_unique_and_as_spelled(nist):
 
 @pytest.mark.parametrize(
     "algorithm,function,key_size,rule",
-    [("MD5", "hash", None, "nist/weak-hash"),
-     ("SHA-1", "hash", None, "nist/weak-hash"),
-     ("sha1", "hash", None, "nist/weak-hash"),
-     ("RC4", "symmetric", None, "nist/broken-symmetric"),
-     ("3DES", "symmetric", 168, "nist/broken-symmetric"),
-     ("DES", "symmetric", 56, "nist/broken-symmetric"),
-     ("AES", "symmetric", 128, "nist/weak-symmetric")],
+    [
+        ("MD5", "hash", None, "nist/weak-hash"),
+        ("SHA-1", "hash", None, "nist/weak-hash"),
+        ("sha1", "hash", None, "nist/weak-hash"),
+        ("RC4", "symmetric", None, "nist/broken-symmetric"),
+        ("3DES", "symmetric", 168, "nist/broken-symmetric"),
+        ("DES", "symmetric", 56, "nist/broken-symmetric"),
+        ("AES", "symmetric", 128, "nist/weak-symmetric"),
+    ],
 )
 def test_broken_ciphers_and_weak_hashes_are_weakened(nist, algorithm, function, key_size, rule):
     assert nist.classify(algorithm, function, key_size) == ("weakened", rule)
@@ -127,8 +129,13 @@ def test_strong_hashes_are_not_findings_of_the_policy(nist):
 
 @pytest.mark.parametrize(
     "algorithm,function",
-    [("Kyber768", "key_exchange"), ("X25519Kyber768Draft00", "key_exchange"),
-     ("Dilithium3", "signature"), ("SPHINCS+", "signature"), ("kyber", "unknown")],
+    [
+        ("Kyber768", "key_exchange"),
+        ("X25519Kyber768Draft00", "key_exchange"),
+        ("Dilithium3", "signature"),
+        ("SPHINCS+", "signature"),
+        ("kyber", "unknown"),
+    ],
 )
 def test_draft_pqc_names_are_pre_standard(nist, algorithm, function):
     assert nist.classify(algorithm, function, None) == ("pre_standard", "nist/pre-standard-pqc")

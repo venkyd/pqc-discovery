@@ -33,6 +33,9 @@ A change that breaks one will not be merged.
 ```bash
 uv sync
 uv run pytest            # unit tests; must pass
+uv run ruff check .      # lint; must pass
+uv run ruff format .     # format before you commit
+uv run pre-commit install   # optional: run the checks on every commit
 lab/up.sh                # only if your change touches a collector or the lab
 uv run pytest -m lab
 lab/down.sh
@@ -66,6 +69,7 @@ truth, a scope kind in the engagement file, and a row in the discovery guide.
 ## Pull request checklist
 
 - [ ] `uv run pytest` passes
+- [ ] `uv run ruff check .` and `uv run ruff format --check .` pass
 - [ ] Lab tests pass, if a collector, rule or the lab changed
 - [ ] New behaviour has a test that failed first
 - [ ] No real hostnames, client data, credentials or key material

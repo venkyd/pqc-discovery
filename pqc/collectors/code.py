@@ -1,4 +1,5 @@
 """Code collector: runs Semgrep with the repo's rules and maps results to drafts."""
+
 from __future__ import annotations
 
 import json
@@ -8,8 +9,8 @@ import re
 import shutil
 import subprocess
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional
 
 from pqc.certs import certificate_draft, pem_certificates
 from pqc.collectors.base import CollectorError, register
@@ -35,8 +36,12 @@ _NGINX_GROUPS = re.compile(r"^[ \t]*ssl_ecdh_curve[ \t]+([^;#\n \t][^;#\n]*);", 
 _SSH_DIRECTORIES = {"sshd_config.d", "ssh_config.d"}
 _SSH_KEX = re.compile(r"^[ \t]*KexAlgorithms[ \t=]+([^\s#]+)", re.M | re.I)
 _GO_PQ_OFF = re.compile(r"\btlsmlkem=0\b")
-_SSH_FAMILY = (("mlkem768x25519", "X25519MLKEM768"), ("curve25519", "X25519"),
-               ("ecdh-sha2", "ECDH"), ("diffie-hellman", "DH"))
+_SSH_FAMILY = (
+    ("mlkem768x25519", "X25519MLKEM768"),
+    ("curve25519", "X25519"),
+    ("ecdh-sha2", "ECDH"),
+    ("diffie-hellman", "DH"),
+)
 log = logging.getLogger("pqc.collector")
 
 
@@ -65,7 +70,7 @@ def _captures(result: dict) -> dict[str, str]:
     return {name: value.strip("\"'`") for name, value in _CAPTURE.findall(message)}
 
 
-def _algorithm(result: dict, meta: dict) -> tuple[str, Optional[int]]:
+def _algorithm(result: dict, meta: dict) -> tuple[str, int | None]:
     captures = _captures(result)
     if meta.get("algorithm_from") == "jwt_alg":
         alg = captures.get("jwt_alg", "")
@@ -148,9 +153,14 @@ def run_semgrep(repo: str) -> dict:
     target = str(Path(repo).resolve())
     done = subprocess.run(
         [
-            binary, "scan",
-            "--config", str(RULES_DIR),
-            "--json", "--quiet", "--metrics=off", "--disable-version-check",
+            binary,
+            "scan",
+            "--config",
+            str(RULES_DIR),
+            "--json",
+            "--quiet",
+            "--metrics=off",
+            "--disable-version-check",
             target,
         ],
         capture_output=True,
@@ -238,8 +248,10 @@ def scan_go_mod(repo: str) -> list[dict]:
         drafts.append(
             {
                 "asset": {
-                    "type": "library", "name": f"Go {version}",
-                    "environment": "code", "location": f"{where}#go-toolchain",
+                    "type": "library",
+                    "name": f"Go {version}",
+                    "environment": "code",
+                    "location": f"{where}#go-toolchain",
                 },
                 "crypto": {"function": "library", "algorithm": "Go"},
                 "library": {"name": "Go", "version": version, "package": "go"},
@@ -262,8 +274,11 @@ def _holds_secrets(path: Path) -> bool:
 def _is_config(path: Path) -> bool:
     if _holds_secrets(path):
         return False
-    return (path.suffix.lower() in CONFIG_SUFFIXES or path.name in CONFIG_NAMES
-            or path.name.startswith("Dockerfile"))
+    return (
+        path.suffix.lower() in CONFIG_SUFFIXES
+        or path.name in CONFIG_NAMES
+        or path.name.startswith("Dockerfile")
+    )
 
 
 def _is_nginx(path: Path) -> bool:
@@ -272,7 +287,8 @@ def _is_nginx(path: Path) -> bool:
 
 def _is_ssh(path: Path) -> bool:
     return path.name in CONFIG_NAMES or (
-        path.suffix.lower() == ".conf" and path.parent.name in _SSH_DIRECTORIES)
+        path.suffix.lower() == ".conf" and path.parent.name in _SSH_DIRECTORIES
+    )
 
 
 def _ssh_algorithm(name: str) -> str:
@@ -316,35 +332,70 @@ def scan_config_files(repo: str) -> list[dict]:
         for match in _NGINX_GROUPS.finditer(text) if _is_nginx(path) else ():
             names = [n for n in re.split(r"[:\s]+", match.group(1).strip()) if n]
             algorithm, listed, confidence = _pinned(names, lambda name: name)
-            hits.append(("tls-groups", match.start(), algorithm, "TLS",
-                         f"ssl_ecdh_curve pins key exchange to {listed}", confidence))
+            hits.append(
+                (
+                    "tls-groups",
+                    match.start(),
+                    algorithm,
+                    "TLS",
+                    f"ssl_ecdh_curve pins key exchange to {listed}",
+                    confidence,
+                )
+            )
         for match in _SSH_KEX.finditer(text) if _is_ssh(path) else ():
             value = match.group(1)
             if value[0] in "+-":
                 continue  # adds to or removes from the defaults: not a pinned list
             names = [n for n in value.lstrip("^").split(",") if n]
             algorithm, listed, confidence = _pinned(names, _ssh_algorithm)
-            hits.append(("ssh-kex", match.start(), algorithm, "SSH",
-                         f"KexAlgorithms pins key exchange to {listed}", confidence))
+            hits.append(
+                (
+                    "ssh-kex",
+                    match.start(),
+                    algorithm,
+                    "SSH",
+                    f"KexAlgorithms pins key exchange to {listed}",
+                    confidence,
+                )
+            )
         for match in _GO_PQ_OFF.finditer(text):
-            hits.append(("go-pq-off", match.start(), "ECDH", "TLS",
-                         "Go's hybrid ML-KEM key exchange is switched off (tlsmlkem=0)",
-                         "medium"))
+            hits.append(
+                (
+                    "go-pq-off",
+                    match.start(),
+                    "ECDH",
+                    "TLS",
+                    "Go's hybrid ML-KEM key exchange is switched off (tlsmlkem=0)",
+                    "medium",
+                )
+            )
         where = _relative(repo_root, path)
         counts: dict[str, int] = defaultdict(int)
         for slug, offset, algorithm, protocol, what, confidence in sorted(hits):
             counts[slug] += 1
             line = text.count("\n", 0, offset) + 1
-            drafts.append({
-                "asset": {"type": "other", "name": path.name, "environment": "code",
-                          "location": f"{where}#{slug}-{counts[slug]}"},
-                "crypto": {"function": "key_exchange", "algorithm": algorithm,
-                           "key_size": None, "protocol": protocol},
-                "evidence": f"{where}:{line}: {what}",
-                "confidence": confidence,
-                "enrichment": {"changeability": "configuration",
-                               "sources": ["changeability: a configuration file"]},
-            })
+            drafts.append(
+                {
+                    "asset": {
+                        "type": "other",
+                        "name": path.name,
+                        "environment": "code",
+                        "location": f"{where}#{slug}-{counts[slug]}",
+                    },
+                    "crypto": {
+                        "function": "key_exchange",
+                        "algorithm": algorithm,
+                        "key_size": None,
+                        "protocol": protocol,
+                    },
+                    "evidence": f"{where}:{line}: {what}",
+                    "confidence": confidence,
+                    "enrichment": {
+                        "changeability": "configuration",
+                        "sources": ["changeability: a configuration file"],
+                    },
+                }
+            )
     return drafts
 
 
@@ -361,7 +412,9 @@ class CodeCollector:
                 shown = ", ".join(missed[:5]) + (" ..." if len(missed) > 5 else "")
                 log.warning(
                     "%d source files not scanned (Semgrep ignore rules, .semgrepignore "
-                    "or .gitignore): %s", len(missed), shown,
+                    "or .gitignore): %s",
+                    len(missed),
+                    shown,
                 )
             errors = output.get("errors") or []
             if errors:

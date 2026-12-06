@@ -1,4 +1,5 @@
 """CycloneDX 1.6 cryptographic bill of materials, generated from findings."""
+
 from __future__ import annotations
 
 import uuid

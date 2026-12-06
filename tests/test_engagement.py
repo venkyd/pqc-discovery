@@ -1,8 +1,5 @@
-from pathlib import Path
-
 import pytest
 import yaml
-
 from pydantic import ValidationError
 
 from pqc.engagement import Engagement, EngagementError, ScopeError, load_engagement
@@ -131,7 +128,11 @@ def test_two_repos_with_the_same_directory_name_are_rejected(tmp_path):
         load_engagement(path)
 
 
-K8S = {"kubeconfig": "lab/k8s/out/readonly.kubeconfig", "context": "pqc-lab", "namespaces": ["shop"]}
+K8S = {
+    "kubeconfig": "lab/k8s/out/readonly.kubeconfig",
+    "context": "pqc-lab",
+    "namespaces": ["shop"],
+}
 
 
 def test_kubernetes_target_loads_and_is_returned_as_a_dict(tmp_path):
@@ -161,7 +162,10 @@ def test_a_different_cluster_context_or_namespace_set_is_out_of_scope(tmp_path, 
         ({"kubeconfig": "k", "context": "c", "namespaces": []}, "namespaces"),
         ({"context": "c", "namespaces": ["a"]}, "kubeconfig"),
         ({"kubeconfig": "k", "context": "", "namespaces": ["a"]}, "context"),
-        ({"kubeconfig": "k", "context": "c", "namespaces": ["a"], "all_namespaces": True}, "all_namespaces"),
+        (
+            {"kubeconfig": "k", "context": "c", "namespaces": ["a"], "all_namespaces": True},
+            "all_namespaces",
+        ),
     ],
 )
 def test_invalid_kubernetes_target_is_rejected(tmp_path, entry, message):
@@ -209,23 +213,25 @@ def test_model_settings_have_defaults_and_are_validated(tmp_path):
             load_engagement(write(tmp_path, **bad))
 
 
-
-
 AWS = {"account": "123456789012", "region": "us-east-1"}
 
 
 def aws_engagement(**target):
-    return Engagement.model_validate({
-        "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
-        "scope": {"aws": [{**AWS, **target}]}, "collectors": ["aws"],
-    })
+    return Engagement.model_validate(
+        {
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {"aws": [{**AWS, **target}]},
+            "collectors": ["aws"],
+        }
+    )
 
 
 def test_an_aws_target_names_an_account_a_region_and_one_way_in():
     engagement = aws_engagement(profile="readonly")
-    assert engagement.targets("aws") == [
-        {**AWS, "profile": "readonly", "endpoint_url": None}
-    ]
+    assert engagement.targets("aws") == [{**AWS, "profile": "readonly", "endpoint_url": None}]
     engagement.require_in_scope("aws", engagement.targets("aws")[0])
     emulator = aws_engagement(endpoint_url="http://127.0.0.1:15000")
     assert emulator.targets("aws")[0]["endpoint_url"] == "http://127.0.0.1:15000"
@@ -241,16 +247,18 @@ def test_another_account_or_region_is_out_of_scope():
 
 @pytest.mark.parametrize(
     "target",
-    [{},  # neither a profile nor an endpoint
-     {"profile": "readonly", "endpoint_url": "http://127.0.0.1:15000"},  # both
-     {"endpoint_url": "http://example.com:5000"},  # not loopback
-     {"endpoint_url": "https://kms.us-east-1.amazonaws.com"},
-     {"endpoint_url": "http://127.0.0.1.example.com:5000"},
-     {"endpoint_url": "http://user:pass@127.0.0.1:5000"},
-     {"endpoint_url": "ftp://127.0.0.1:5000"},
-     {"profile": "readonly", "account": "12345"},
-     {"profile": "readonly", "region": "US East"},
-     {"profile": "readonly", "secret_access_key": "x"}],
+    [
+        {},  # neither a profile nor an endpoint
+        {"profile": "readonly", "endpoint_url": "http://127.0.0.1:15000"},  # both
+        {"endpoint_url": "http://example.com:5000"},  # not loopback
+        {"endpoint_url": "https://kms.us-east-1.amazonaws.com"},
+        {"endpoint_url": "http://127.0.0.1.example.com:5000"},
+        {"endpoint_url": "http://user:pass@127.0.0.1:5000"},
+        {"endpoint_url": "ftp://127.0.0.1:5000"},
+        {"profile": "readonly", "account": "12345"},
+        {"profile": "readonly", "region": "US East"},
+        {"profile": "readonly", "secret_access_key": "x"},
+    ],
 )
 def test_an_aws_target_that_is_not_safe_to_use_is_rejected(target):
     with pytest.raises(ValidationError):
@@ -259,43 +267,65 @@ def test_an_aws_target_that_is_not_safe_to_use_is_rejected(target):
 
 @pytest.mark.parametrize(
     "url",
-    ["http://local\nhost:15000", "http://127.0.0.1:15000\n", "http://127.0.0.1:15000\t",
-     " http://127.0.0.1:15000", "http://127.0.0.1:15000 ", "http://127.0.0.1:\x0015000"],
+    [
+        "http://local\nhost:15000",
+        "http://127.0.0.1:15000\n",
+        "http://127.0.0.1:15000\t",
+        " http://127.0.0.1:15000",
+        "http://127.0.0.1:15000 ",
+        "http://127.0.0.1:\x0015000",
+    ],
 )
 def test_an_emulator_endpoint_with_whitespace_or_control_characters_is_rejected(url):
     with pytest.raises(ValidationError):
         aws_engagement(endpoint_url=url)
 
 
-
 def test_declared_facts_merge_by_prefix_and_the_longest_wins(tmp_path):
-    eng = load_engagement(write(tmp_path, assets={
-        "repo": {"owner": "platform", "changeability": "own"},
-        "repo/payments": {"owner": "@team-payments", "data_class": "customer",
-                          "shelf_life_years": 7},
-    }))
+    eng = load_engagement(
+        write(
+            tmp_path,
+            assets={
+                "repo": {"owner": "platform", "changeability": "own"},
+                "repo/payments": {
+                    "owner": "@team-payments",
+                    "data_class": "customer",
+                    "shelf_life_years": 7,
+                },
+            },
+        )
+    )
     assert eng.declared_facts("repo/payments/keys.py#rsa-keygen-1") == {
-        "owner": "@team-payments", "changeability": "own", "data_class": "customer",
-        "shelf_life_years": 7}
+        "owner": "@team-payments",
+        "changeability": "own",
+        "data_class": "customer",
+        "shelf_life_years": 7,
+    }
     assert eng.declared_facts("repo/auth/tokens.js#jwt-sign-alg-1") == {
-        "owner": "platform", "changeability": "own"}
+        "owner": "platform",
+        "changeability": "own",
+    }
     assert eng.declared_facts("repo/paymentsx/a.py#x-1") == {
-        "owner": "platform", "changeability": "own"}
+        "owner": "platform",
+        "changeability": "own",
+    }
     assert eng.declared_facts("tls/a:443/key-exchange") == {}
 
 
 @pytest.mark.parametrize(
     "facts,message",
-    [({}, "at least one"),
-     ({"owner": "a\nb"}, "one line"),
-     ({"owner": ""}, "owner"),
-     ({"owner": "x" * 101}, "owner"),
-     ({"data_class": "secret"}, "data_class"),
-     ({"shelf_life_years": -1}, "shelf_life_years"),
-     ({"shelf_life_years": True}, "shelf_life_years"),
-     ({"shelf_life_years": "seven"}, "shelf_life_years"),
-     ({"changeability": "easy"}, "changeability"),
-     ({"exposure": "internet"}, "exposure")],
+    [
+        ({}, "at least one"),
+        ({"owner": "a\nb"}, "one line"),
+        ({"owner": ""}, "owner"),
+        ({"owner": "x" * 101}, "owner"),
+        ({"data_class": "secret"}, "data_class"),
+        ({"shelf_life_years": -1}, "shelf_life_years"),
+        ({"shelf_life_years": True}, "shelf_life_years"),
+        ({"shelf_life_years": "seven"}, "shelf_life_years"),
+        ({"changeability": "easy"}, "changeability"),
+        ({"exposure": "internet"}, "exposure"),
+    ],
 )
 def test_an_asset_declaration_that_is_not_well_formed_is_refused(tmp_path, facts, message):
     with pytest.raises(EngagementError, match=message):

@@ -5,11 +5,11 @@ only if every summary paragraph cites a finding that is in the run and nothing
 it writes can render as a link, markup or a table. Otherwise the report ships
 without narrative and says so.
 """
+
 from __future__ import annotations
 
 import json
 import re
-from typing import Optional
 
 from pqc.agents import AgentCall, AgentError, Runner
 from pqc.engagement import Engagement
@@ -112,7 +112,7 @@ def _facts(position: int, f: Finding) -> dict:
 
 def narrate(
     top: list[Finding], engagement: Engagement, runner: Runner
-) -> tuple[Optional[Narrative], list[str]]:
+) -> tuple[Narrative | None, list[str]]:
     if not top:
         return None, []
     prompt = (

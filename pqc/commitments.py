@@ -1,6 +1,7 @@
 """Commitments: for a finding, who will change it, by which remediation
 pattern, and by when. The file sits beside the engagement file. A committed
 finding stays in the backlog; the report says who owns it and what is late."""
+
 from __future__ import annotations
 
 from datetime import date
@@ -14,8 +15,16 @@ from pqc.finding import Committed, Finding
 from pqc.report import backlog
 
 # The remediation patterns in blueprint/remediation-patterns.md.
-PATHS = ("tls-key-exchange", "certificate", "code-key-generation", "code-signing",
-         "library-upgrade", "directory-trust", "vendor-controlled", "needs-triage")
+PATHS = (
+    "tls-key-exchange",
+    "certificate",
+    "code-key-generation",
+    "code-signing",
+    "library-upgrade",
+    "directory-trust",
+    "vendor-controlled",
+    "needs-triage",
+)
 
 
 class Commitment(BaseModel):
@@ -47,8 +56,7 @@ def load_commitments(path: Path) -> list[Commitment]:
     try:
         entries = _File.model_validate(data).commitments
     except ValidationError as exc:
-        raise AcceptError(
-            f"commitments.yaml at {path} is invalid: {first_problem(exc)}") from None
+        raise AcceptError(f"commitments.yaml at {path} is invalid: {first_problem(exc)}") from None
     seen: set[str] = set()
     for entry in entries:
         if entry.finding in seen:
@@ -57,8 +65,9 @@ def load_commitments(path: Path) -> list[Commitment]:
     return entries
 
 
-def apply(findings: list[Finding], commitments: list[Commitment], today: date,
-          examined: set[str]) -> tuple[list[Finding], list[str]]:
+def apply(
+    findings: list[Finding], commitments: list[Commitment], today: date, examined: set[str]
+) -> tuple[list[Finding], list[str]]:
     """Mark the committed findings. Returns the findings and notes for the report.
 
     A finding triage renamed is matched by its original id too. Only a finding
@@ -88,17 +97,31 @@ def apply(findings: list[Finding], commitments: list[Commitment], today: date,
         overdue = entry.by < today
         if overdue:
             late.append(finding.id)
-        out.append(finding.model_copy(update={"commitment": Committed(
-            owner=entry.owner, path=entry.path, by=entry.by.isoformat(), overdue=overdue)}))
+        out.append(
+            finding.model_copy(
+                update={
+                    "commitment": Committed(
+                        owner=entry.owner, path=entry.path, by=entry.by.isoformat(), overdue=overdue
+                    )
+                }
+            )
+        )
     notes: list[str] = []
     if late:
         noun = "commitment is" if len(late) == 1 else "commitments are"
-        notes.append(f"{len(late)} {noun} past {'its' if len(late) == 1 else 'their'} date: "
-                     + ", ".join(late))
-    notes += [f"commitments.yaml names {found}, which is not in the backlog (accepted, "
-              "dismissed or needing no action); remove the entry" for found in outside]
+        notes.append(
+            f"{len(late)} {noun} past {'its' if len(late) == 1 else 'their'} date: "
+            + ", ".join(late)
+        )
+    notes += [
+        f"commitments.yaml names {found}, which is not in the backlog (accepted, "
+        "dismissed or needing no action); remove the entry"
+        for found in outside
+    ]
     for entry in commitments:
         if entry.finding not in used and entry.finding.split(":")[0] in examined:
-            notes.append(f"commitments.yaml names {entry.finding}, which this run did not "
-                         "find; if it was fixed, remove the entry")
+            notes.append(
+                f"commitments.yaml names {entry.finding}, which this run did not "
+                "find; if it was fixed, remove the entry"
+            )
     return out, notes

@@ -1,18 +1,17 @@
 """Accepted findings: a person's decision, with a reason, that a finding needs
 no action for now. The file sits beside the engagement file. An accepted
 finding stays in every output; it only leaves the backlog."""
+
 from __future__ import annotations
 
 import re
 from datetime import date
 from pathlib import Path
-from typing import Optional
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from pqc.finding import Accepted, Finding
-
 
 MAX_FILE_BYTES = 100_000
 _NUMBERED = re.compile(r"^(.+#.+-)\d+$")
@@ -28,7 +27,7 @@ class Acceptance(BaseModel):
     finding: str = Field(pattern=r"^[a-z0-9]+:[0-9a-f]{12}$")
     reason: str = Field(min_length=10, max_length=300)
     by: str = Field(min_length=1, max_length=100)
-    until: Optional[date] = None
+    until: date | None = None
 
     @field_validator("reason", "by")
     @classmethod
@@ -44,7 +43,7 @@ class _File(BaseModel):
     accepted: list[Acceptance] = Field(default_factory=list)
 
 
-def read_side_file(path: Path, name: str) -> Optional[object]:
+def read_side_file(path: Path, name: str) -> object | None:
     """Parsed YAML of a file kept beside the engagement file. None when the
     file is absent, empty, or holds its heading with no entries."""
     path = Path(path)
@@ -85,8 +84,9 @@ def load_accepted(path: Path) -> list[Acceptance]:
     return entries
 
 
-def apply(findings: list[Finding], acceptances: list[Acceptance], today: date,
-          examined: set[str]) -> tuple[list[Finding], list[str]]:
+def apply(
+    findings: list[Finding], acceptances: list[Acceptance], today: date, examined: set[str]
+) -> tuple[list[Finding], list[str]]:
     """Mark the accepted findings. Returns the findings and notes for the report.
 
     A finding triage renamed is matched by its original id too. An acceptance
@@ -106,13 +106,23 @@ def apply(findings: list[Finding], acceptances: list[Acceptance], today: date,
             continue
         used.add(entry.finding)
         if entry.until is not None and entry.until < today:
-            notes.append(f"the acceptance of {finding.id} ended on {entry.until.isoformat()}; "
-                         "it is back in the backlog")
+            notes.append(
+                f"the acceptance of {finding.id} ended on {entry.until.isoformat()}; "
+                "it is back in the backlog"
+            )
             out.append(finding)
             continue
-        out.append(finding.model_copy(update={"accepted": Accepted(
-            reason=entry.reason, by=entry.by,
-            until=entry.until.isoformat() if entry.until else None)}))
+        out.append(
+            finding.model_copy(
+                update={
+                    "accepted": Accepted(
+                        reason=entry.reason,
+                        by=entry.by,
+                        until=entry.until.isoformat() if entry.until else None,
+                    )
+                }
+            )
+        )
     # Code findings are numbered per file in line order, so a new call above an
     # accepted one takes its number, and with it the acceptance.
     for finding in out:
@@ -124,7 +134,8 @@ def apply(findings: list[Finding], acceptances: list[Acceptance], today: date,
                 notes.append(
                     f"{finding.id} is accepted and {where} now holds {alike} findings of that "
                     "kind; they are numbered in line order, so check the acceptance still "
-                    "covers the one it was written for")
+                    "covers the one it was written for"
+                )
     for entry in acceptances:
         if entry.finding not in used and entry.finding.split(":")[0] in examined:
             notes.append(f"accepted.yaml names {entry.finding}, which this run did not find")

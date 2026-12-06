@@ -22,7 +22,10 @@ def repos(tmp_path):
 def engagement(repos):
     return Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "on",
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "on",
             "scope": {"repos": [str(repos / "payments"), str(repos / "legacy")]},
             "collectors": ["code"],
         }
@@ -31,19 +34,33 @@ def engagement(repos):
 
 def code(location="repo/payments/keys.py#rsa-keygen-1", **enrichment):
     return Finding.model_validate(
-        finding_dict(collector="code", location=location, function="key_generation",
-                     quantum_risk="hndl", policy_rule="nist/classical-key-establishment",
-                     asset_type="source_code", enrichment=enrichment)
+        finding_dict(
+            collector="code",
+            location=location,
+            function="key_generation",
+            quantum_risk="hndl",
+            policy_rule="nist/classical-key-establishment",
+            asset_type="source_code",
+            enrichment=enrichment,
+        )
     )
 
 
-def answer(owner=("team-payments", "CODEOWNERS"), data_class=("customer", "README.md"),
-           shelf=(7, "README.md"), changeability=("own", "CODEOWNERS")):
+def answer(
+    owner=("team-payments", "CODEOWNERS"),
+    data_class=("customer", "README.md"),
+    shelf=(7, "README.md"),
+    changeability=("own", "CODEOWNERS"),
+):
     def cited(pair):
         return {"value": pair[0], "source": pair[1]}
 
-    return {"owner": cited(owner), "data_class": cited(data_class),
-            "shelf_life_years": cited(shelf), "changeability": cited(changeability)}
+    return {
+        "owner": cited(owner),
+        "data_class": cited(data_class),
+        "shelf_life_years": cited(shelf),
+        "changeability": cited(changeability),
+    }
 
 
 UNKNOWN = ("unknown", "")
@@ -55,9 +72,11 @@ class Recorder:
 
     def __call__(self, call):
         self.calls.append(call)
-        per_repo = isinstance(self.answers, dict) and all(
-            str(key).startswith("repo/") for key in self.answers
-        ) and bool(self.answers)
+        per_repo = (
+            isinstance(self.answers, dict)
+            and all(str(key).startswith("repo/") for key in self.answers)
+            and bool(self.answers)
+        )
         reply = self.answers[call.label] if per_repo else self.answers
         if isinstance(reply, Exception):
             raise reply
@@ -74,21 +93,28 @@ def test_cited_fields_are_applied_to_every_finding_in_the_repo(engagement):
         if finding.asset.location.startswith("repo/payments/"):
             e = finding.enrichment
             assert (e.owner, e.data_class, e.shelf_life_years, e.changeability) == (
-                "team-payments", "customer", 7, "own")
+                "team-payments",
+                "customer",
+                7,
+                "own",
+            )
             assert e.sources == [
-                "owner: payments/CODEOWNERS", "data_class: payments/README.md",
-                "shelf_life_years: payments/README.md", "changeability: payments/CODEOWNERS",
+                "owner: payments/CODEOWNERS",
+                "data_class: payments/README.md",
+                "shelf_life_years: payments/README.md",
+                "changeability: payments/CODEOWNERS",
             ]
     assert network in findings
     assert [f.id for f in findings] == sorted(f.id for f in findings)
 
 
 def test_one_call_per_repo_with_findings_confined_to_that_repo(engagement):
-    runner = Recorder({"repo/payments": answer(),
-                       "repo/legacy": answer(UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN)})
+    runner = Recorder(
+        {"repo/payments": answer(), "repo/legacy": answer(UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN)}
+    )
     enrich([code(), code("repo/legacy/main.go#rsa-keygen-1")], engagement, runner)
     assert [c.label for c in runner.calls] == ["repo/legacy", "repo/payments"]
-    for call, name in zip(runner.calls, ["legacy", "payments"]):
+    for call, name in zip(runner.calls, ["legacy", "payments"], strict=True):
         assert call.skill == "pqc-enrich"
         assert [root.name for root in call.roots] == [name]
         assert call.schema == SCHEMA
@@ -99,8 +125,11 @@ def test_one_call_per_repo_with_findings_confined_to_that_repo(engagement):
 
 
 def test_unknown_stays_unknown_with_no_source(engagement):
-    findings, notes = enrich([code("repo/legacy/main.go#rsa-keygen-1")], engagement,
-                             Recorder(answer(UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN)))
+    findings, notes = enrich(
+        [code("repo/legacy/main.go#rsa-keygen-1")],
+        engagement,
+        Recorder(answer(UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN)),
+    )
     assert findings[0].enrichment.owner == "unknown"
     assert findings[0].enrichment.sources == []
     assert notes == []
@@ -147,7 +176,9 @@ def test_sources_may_be_absolute_paths_inside_the_repo_or_carry_a_line(engagemen
 
 
 def test_values_already_set_are_not_overwritten(engagement):
-    declared = code(exposure="internet", owner="team-platform", sources=["engagement.yaml exposure"])
+    declared = code(
+        exposure="internet", owner="team-platform", sources=["engagement.yaml exposure"]
+    )
     (finding,), _ = enrich([declared], engagement, Recorder(answer()))
     assert finding.enrichment.owner == "team-platform"
     assert finding.enrichment.exposure == "internet"
@@ -175,8 +206,12 @@ def test_malformed_output_is_rejected_whole(engagement, output):
 
 
 def test_a_runtime_failure_is_a_note_and_other_repos_still_run(engagement):
-    runner = Recorder({"repo/legacy": AgentError("pqc-enrich (repo/legacy): budget spent"),
-                       "repo/payments": answer()})
+    runner = Recorder(
+        {
+            "repo/legacy": AgentError("pqc-enrich (repo/legacy): budget spent"),
+            "repo/payments": answer(),
+        }
+    )
     findings, notes = enrich([code(), code("repo/legacy/main.go#rsa-keygen-1")], engagement, runner)
     assert len(notes) == 1 and "repo/legacy" in notes[0] and "budget" in notes[0]
     by_repo = {f.asset.location.split("/")[1]: f for f in findings}
@@ -194,8 +229,13 @@ def test_the_schema_has_no_field_the_model_must_not_set():
 
 @pytest.mark.parametrize(
     "owner",
-    ["[platform team](https://evil.example/x)", "<b>team</b>", "team `x`", "team*payments*",
-     "see https://evil.example"],
+    [
+        "[platform team](https://evil.example/x)",
+        "<b>team</b>",
+        "team `x`",
+        "team*payments*",
+        "see https://evil.example",
+    ],
 )
 def test_an_owner_with_markup_or_a_link_is_dropped(repos, owner):
     (repos / "payments" / "README.md").write_text(f"Maintained by {owner}\n")

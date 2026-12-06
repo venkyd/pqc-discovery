@@ -6,10 +6,11 @@ exactly the hits asked about and names only algorithms the policy knows, then
 re-runs classification. Anything else is rejected and the findings stay as
 they were.
 """
+
 from __future__ import annotations
 
 import re
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -30,7 +31,7 @@ class _Result(BaseModel):
     verdict: Literal["true_positive", "false_positive", "undetermined"]
     algorithm: str
     function: Literal["key_generation", "key_exchange", "encryption", "signature", "unknown"]
-    key_size: Optional[int] = Field(default=None, gt=0, le=65536)
+    key_size: int | None = Field(default=None, gt=0, le=65536)
 
 
 class _Output(BaseModel):
@@ -86,16 +87,24 @@ def _resolve(finding: Finding, result: _Result, mark: Triage, policy: Policy) ->
     record = finding.model_dump(mode="json")
     risk, rule = policy.classify(result.algorithm, result.function, result.key_size)
     record["crypto"].update(
-        algorithm=result.algorithm, function=result.function, key_size=result.key_size,
-        quantum_risk=risk, policy_rule=rule,
+        algorithm=result.algorithm,
+        function=result.function,
+        key_size=result.key_size,
+        quantum_risk=risk,
+        policy_rule=rule,
     )
     size = f" {result.key_size}" if result.key_size else ""
     record.update(
-        id=stable_id(finding.collector, finding.asset.location, result.function,
-                     result.algorithm, result.key_size),
+        id=stable_id(
+            finding.collector,
+            finding.asset.location,
+            result.function,
+            result.algorithm,
+            result.key_size,
+        ),
         confidence="medium",
         evidence=f"{finding.evidence} (triage resolved this to {result.algorithm}{size}, "
-                 f"{result.function})",
+        f"{result.function})",
         triage=mark.model_dump(),
         score=None,
         score_detail=None,
@@ -130,8 +139,9 @@ def apply(findings: list[Finding], output: dict, asked_ids: set, policy: Policy)
         verdict = result.verdict
         if verdict == "true_positive" and "unknown" in (result.algorithm, result.function):
             verdict = "undetermined"
-        mark = Triage(verdict=verdict, original_id=finding.id,
-                      original_algorithm=finding.crypto.algorithm)
+        mark = Triage(
+            verdict=verdict, original_id=finding.id, original_algorithm=finding.crypto.algorithm
+        )
         if verdict == "true_positive":
             resolved = _resolve(finding, result, mark, policy)
             if resolved.id not in taken:
@@ -156,8 +166,13 @@ def triage(
     current, notes = list(findings), []
     for name in sorted(by_repo):
         hits = by_repo[name]
-        call = AgentCall(skill="pqc-triage", prompt=build_prompt(name, hits),
-                         schema=schema(policy), roots=(roots[name],), label=f"repo/{name}")
+        call = AgentCall(
+            skill="pqc-triage",
+            prompt=build_prompt(name, hits),
+            schema=schema(policy),
+            roots=(roots[name],),
+            label=f"repo/{name}",
+        )
         try:
             current = apply(current, runner(call), {hit.id for hit in hits}, policy)
         except AgentError as exc:

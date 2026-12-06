@@ -1,26 +1,46 @@
 """The finding contract. Every collector's output ends up as one of these."""
+
 from __future__ import annotations
 
 import hashlib
 import json
-from typing import Literal, Optional, Union
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SCHEMA_VERSION = 2
 
 QuantumRisk = Literal[
-    "hndl", "signature", "weakened", "pre_standard", "hybrid", "pqc",
-    "no_pqc_support", "pqc_ready", "unknown",
+    "hndl",
+    "signature",
+    "weakened",
+    "pre_standard",
+    "hybrid",
+    "pqc",
+    "no_pqc_support",
+    "pqc_ready",
+    "unknown",
 ]
 CryptoFunction = Literal[
-    "key_exchange", "encryption", "signature", "key_generation",
-    "symmetric", "hash", "library", "unknown",
+    "key_exchange",
+    "encryption",
+    "signature",
+    "key_generation",
+    "symmetric",
+    "hash",
+    "library",
+    "unknown",
 ]
 Confidence = Literal["high", "medium", "low"]
 AssetType = Literal[
-    "source_code", "tls_endpoint", "tls_certificate", "certificate_config",
-    "issuer", "key", "library", "other",
+    "source_code",
+    "tls_endpoint",
+    "tls_certificate",
+    "certificate_config",
+    "issuer",
+    "key",
+    "library",
+    "other",
 ]
 RelationType = Literal["depends_on", "uses", "protects", "owned_by", "runs_in"]
 Effort = Literal["low", "medium", "high", "very_high"]
@@ -45,8 +65,8 @@ class Asset(_Strict):
 class Crypto(_Strict):
     function: CryptoFunction
     algorithm: str = Field(min_length=1)
-    key_size: Optional[int] = Field(default=None, gt=0)
-    protocol: Optional[str] = None
+    key_size: int | None = Field(default=None, gt=0)
+    protocol: str | None = None
     quantum_risk: QuantumRisk
     policy_rule: str = Field(min_length=1)
 
@@ -56,7 +76,7 @@ class Certificate(_Strict):
     not_after: str
     issuer: str
     subject: str
-    fingerprint_sha256: Optional[str] = None
+    fingerprint_sha256: str | None = None
 
 
 class Library(_Strict):
@@ -73,7 +93,7 @@ class Relation(_Strict):
 class Enrichment(_Strict):
     owner: str = "unknown"
     data_class: str = "unknown"
-    shelf_life_years: Union[int, Literal["unknown"]] = "unknown"
+    shelf_life_years: int | Literal["unknown"] = "unknown"
     exposure: str = "unknown"
     changeability: str = "unknown"
     sources: list[str] = Field(default_factory=list)
@@ -103,7 +123,7 @@ class Accepted(_Strict):
 
     reason: str = Field(min_length=1)
     by: str = Field(min_length=1)
-    until: Optional[str] = None
+    until: str | None = None
 
 
 class Committed(_Strict):
@@ -121,7 +141,7 @@ def stable_id(
     location: str,
     function: str,
     algorithm: str,
-    key_size: Optional[int],
+    key_size: int | None,
 ) -> str:
     raw = "|".join(
         [collector, location, function, algorithm, "" if key_size is None else str(key_size)]
@@ -136,20 +156,20 @@ class Finding(_Strict):
     collector: str = Field(min_length=1)
     asset: Asset
     crypto: Crypto
-    certificate: Optional[Certificate] = None
-    library: Optional[Library] = None
+    certificate: Certificate | None = None
+    library: Library | None = None
     relations: list[Relation] = Field(default_factory=list)
     evidence: str = Field(min_length=1)
     confidence: Confidence
     enrichment: Enrichment = Field(default_factory=Enrichment)
-    score: Optional[float] = None
-    score_detail: Optional[ScoreDetail] = None
-    triage: Optional[Triage] = None
-    accepted: Optional[Accepted] = None
-    commitment: Optional[Committed] = None
+    score: float | None = None
+    score_detail: ScoreDetail | None = None
+    triage: Triage | None = None
+    accepted: Accepted | None = None
+    commitment: Committed | None = None
 
     @model_validator(mode="after")
-    def _id_matches_contents(self) -> "Finding":
+    def _id_matches_contents(self) -> Finding:
         expected = stable_id(
             self.collector,
             self.asset.location,
@@ -162,7 +182,7 @@ class Finding(_Strict):
         return self
 
     @model_validator(mode="after")
-    def _library_block_matches_function(self) -> "Finding":
+    def _library_block_matches_function(self) -> Finding:
         if (self.crypto.function == "library") != (self.library is not None):
             raise ValueError(
                 "a library block is required when, and only when, crypto.function is 'library'"

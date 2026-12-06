@@ -1,4 +1,5 @@
 """Score a run against seeded ground truth."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -85,9 +86,7 @@ def evaluate(findings: list[Finding], items: list[dict]) -> EvalResult:
     for item in items:
         row = rows[item["collector"]]
         row.expected += 1
-        hit = next(
-            (f for f in scored if f.id not in matched_ids and _matches(item, f)), None
-        )
+        hit = next((f for f in scored if f.id not in matched_ids and _matches(item, f)), None)
         if hit:
             row.detected += 1
             matched_ids.add(hit.id)

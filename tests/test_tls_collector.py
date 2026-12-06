@@ -183,8 +183,12 @@ def test_env_override_that_is_too_old_is_an_error_not_a_fallback(monkeypatch):
 def engagement(targets):
     return Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist",
-            "model_mode": "off", "scope": {"tls": targets}, "collectors": ["tls"],
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {"tls": targets},
+            "collectors": ["tls"],
         }
     )
 

@@ -3,11 +3,11 @@
 The model stages run only when a runner is given. Each one that fails leaves a
 note and the findings as they were; scoring always runs, in code.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Optional
 
 from pqc import commitments as commit
 from pqc.accept import apply
@@ -28,13 +28,21 @@ MODEL_OFF = "model mode is off: triage and enrichment were skipped and the repor
 class Assessment:
     findings: list[Finding]
     notes: list[str] = field(default_factory=list)
-    narrative: Optional[Narrative] = None
+    narrative: Narrative | None = None
 
 
-def assess(findings: list[Finding], engagement: Engagement, policy: Policy,
-           runner: Optional[Runner] = None, top: int = 10, *,
-           accepted=(), commitments=(), today: Optional[date] = None,
-           examined=frozenset()) -> Assessment:
+def assess(
+    findings: list[Finding],
+    engagement: Engagement,
+    policy: Policy,
+    runner: Runner | None = None,
+    top: int = 10,
+    *,
+    accepted=(),
+    commitments=(),
+    today: date | None = None,
+    examined=frozenset(),
+) -> Assessment:
     notes: list[str] = []
     if runner is None:
         notes.append(MODEL_OFF)
@@ -48,8 +56,7 @@ def assess(findings: list[Finding], engagement: Engagement, policy: Policy,
         scored, more = apply(scored, list(accepted), today or date.today(), set(examined))
         notes += more
     if commitments:
-        scored, more = commit.apply(scored, list(commitments), today or date.today(),
-                                    set(examined))
+        scored, more = commit.apply(scored, list(commitments), today or date.today(), set(examined))
         notes += more
     narrative = None
     if runner is not None:

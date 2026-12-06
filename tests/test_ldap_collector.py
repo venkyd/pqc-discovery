@@ -13,8 +13,12 @@ NO_TLS = "CONNECTED(00000003)\nNew, (NONE), Cipher is (NONE)\n"
 def engagement(targets):
     return Engagement.model_validate(
         {
-            "name": "lab", "tier": "small", "policy_profile": "nist",
-            "model_mode": "off", "scope": {"ldap": targets}, "collectors": ["ldap"],
+            "name": "lab",
+            "tier": "small",
+            "policy_profile": "nist",
+            "model_mode": "off",
+            "scope": {"ldap": targets},
+            "collectors": ["ldap"],
         }
     )
 
@@ -90,7 +94,9 @@ def test_lab_directory_over_both_ports():
     drafts = list(ldap.LdapCollector().collect(["localhost:1636", "localhost:1389"], eng))
     certs = {d["asset"]["location"]: d for d in drafts if d["asset"]["type"] == "tls_certificate"}
     assert set(certs) == {"ldap/localhost:1636/cert/0", "ldap/localhost:1389/cert/0"}
-    assert {(d["crypto"]["algorithm"], d["crypto"]["key_size"]) for d in certs.values()} == {("RSA", 2048)}
+    assert {(d["crypto"]["algorithm"], d["crypto"]["key_size"]) for d in certs.values()} == {
+        ("RSA", 2048)
+    }
     assert certs["ldap/localhost:1636/cert/0"]["evidence"].endswith("(LDAPS)")
     assert certs["ldap/localhost:1389/cert/0"]["evidence"].endswith("(StartTLS)")
     fingerprints = {d["certificate"]["fingerprint_sha256"] for d in certs.values()}

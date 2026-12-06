@@ -1,0 +1,33 @@
+name: Bug report
+description: Something the tool does wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not include real hostnames, findings, credentials or key material.**
+        Describe the pattern, or reproduce it on the lab.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The command you ran and a minimal synthetic input (a few lines of code or config).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version, and operating system
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Confirm
+      options:
+        - label: This report contains no data from a real system.
+          required: true

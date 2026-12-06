@@ -11,8 +11,12 @@ from tests.test_engine import Fake
 
 def write_engagement(tmp_path, **overrides):
     data = {
-        "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
-        "scope": {"tls": ["a:1", "b:2"]}, "collectors": ["fake"],
+        "name": "lab",
+        "tier": "small",
+        "policy_profile": "nist",
+        "model_mode": "off",
+        "scope": {"tls": ["a:1", "b:2"]},
+        "collectors": ["fake"],
     }
     data.update(overrides)
     path = tmp_path / "engagement.yaml"

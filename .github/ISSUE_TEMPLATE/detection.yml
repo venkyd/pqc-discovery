@@ -1,0 +1,31 @@
+name: New collector or detection
+description: A surface or a use of cryptography the tool should find
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not include real hostnames, findings, credentials or key material.**
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be found, and where does it live?
+      description: For example a library call, a configuration setting, or a kind of system.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A synthetic example
+      description: A few lines the lab could be seeded with.
+  - type: textarea
+    id: risk
+    attributes:
+      label: Why it matters for a post-quantum migration
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Confirm
+      options:
+        - label: This request contains no data from a real system.
+          required: true

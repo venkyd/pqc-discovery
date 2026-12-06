@@ -1,12 +1,12 @@
 """Run collectors for an engagement and turn their drafts into validated findings."""
+
 from __future__ import annotations
 
 import json
 import logging
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
 
 from pydantic import ValidationError
 
@@ -25,7 +25,7 @@ class SurfaceResult:
     status: str
     findings: int = 0
     dropped: int = 0
-    error: Optional[str] = None
+    error: str | None = None
     notes: list[str] = field(default_factory=list)
 
 
@@ -52,7 +52,7 @@ class _Notes(logging.Handler):
 
 
 def _stamp(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # Source lines that mark a value a collector guessed rather than observed.
@@ -89,8 +89,8 @@ def finalize(draft: dict, collector: str, run_meta: dict, policy: Policy) -> Fin
 def run(
     engagement: Engagement,
     policy: Policy,
-    only: Optional[list[str]] = None,
-    now: Optional[datetime] = None,
+    only: list[str] | None = None,
+    now: datetime | None = None,
 ) -> RunResult:
     for name in only or []:
         if name not in engagement.collectors:
@@ -98,7 +98,7 @@ def run(
             raise UnknownCollector(
                 f"--only {name!r} is not one of this engagement's collectors ({listed})"
             )
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     run_meta = {"id": f"{_stamp(now)}-{engagement.name}", "collected_at": _stamp(now)}
     result = RunResult(run_id=run_meta["id"])
     seen: set[str] = set()

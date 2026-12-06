@@ -3,12 +3,12 @@
 Built fresh from the findings on every run, so there is no server to operate
 and no state to migrate.
 """
+
 from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 from pqc.finding import Finding
 
@@ -70,6 +70,7 @@ QUERIES: dict[str, Query] = {
     ),
     "depends-on": Query(
         "Everything that depends on an asset, directly or transitively (needs --asset)",
+        # MAX_DEPTH is a constant in this module; the asset is a bound parameter.
         f"""
         WITH RECURSIVE reach(location, via, depth) AS (
             SELECT dependent, type, 1 FROM dependency WHERE dependency = :asset
@@ -108,23 +109,33 @@ def build(findings: list[Finding], path: Path) -> None:
             db.execute(
                 "INSERT OR IGNORE INTO asset VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
-                    f.asset.location, f.asset.type, f.asset.name, f.asset.environment,
-                    f.enrichment.exposure, f.enrichment.owner,
+                    f.asset.location,
+                    f.asset.type,
+                    f.asset.name,
+                    f.asset.environment,
+                    f.enrichment.exposure,
+                    f.enrichment.owner,
                     cert.fingerprint_sha256 if cert else None,
                 ),
             )
             db.execute(
                 "INSERT INTO finding VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    f.id, f.asset.location, f.collector, f.crypto.function, f.crypto.algorithm,
-                    f.crypto.key_size, f.crypto.quantum_risk, f.confidence,
+                    f.id,
+                    f.asset.location,
+                    f.collector,
+                    f.crypto.function,
+                    f.crypto.algorithm,
+                    f.crypto.key_size,
+                    f.crypto.quantum_risk,
+                    f.confidence,
                     cert.not_after if cert else None,
                 ),
             )
         for f in findings:
             for relation in f.relations:
                 if relation.target.startswith(FINGERPRINT_PREFIX):
-                    fingerprint = relation.target[len(FINGERPRINT_PREFIX):]
+                    fingerprint = relation.target[len(FINGERPRINT_PREFIX) :]
                     targets = [
                         row[0]
                         for row in db.execute(
@@ -144,9 +155,7 @@ def build(findings: list[Finding], path: Path) -> None:
         db.close()
 
 
-def run_query(
-    path: Path, name: str, asset: Optional[str] = None
-) -> tuple[list[str], list[tuple]]:
+def run_query(path: Path, name: str, asset: str | None = None) -> tuple[list[str], list[tuple]]:
     query = QUERIES.get(name)
     if query is None:
         raise GraphError(f"unknown query {name!r} (available: {', '.join(QUERIES)})")

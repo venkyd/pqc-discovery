@@ -1,6 +1,7 @@
 """The CI workflow's safety properties, checked from its text. A pull request
 from a fork runs the `test` and `drift` jobs with that fork's code, so those
 jobs must hold nothing worth taking."""
+
 import re
 from pathlib import Path
 

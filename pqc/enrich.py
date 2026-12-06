@@ -5,11 +5,11 @@ The skill answers per repo and must cite a file for every field it fills. Code
 accepts a field only if the cited file exists inside the repo (and, for an
 owner, the name appears in it). Anything else stays unknown and is noted.
 """
+
 from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Optional, Union
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -50,7 +50,7 @@ class _Cited(BaseModel):
 
     # bool is listed so that `true` reaches the per-field check instead of
     # failing the whole result.
-    value: Union[bool, int, str]
+    value: bool | int | str
     source: str
 
 
@@ -63,7 +63,7 @@ class _Output(BaseModel):
     changeability: _Cited
 
 
-def _cited_file(repo_root: Path, source: str) -> Optional[Path]:
+def _cited_file(repo_root: Path, source: str) -> Path | None:
     name = source.strip()
     if not name:
         return None
@@ -84,10 +84,13 @@ def _cited_file(repo_root: Path, source: str) -> Optional[Path]:
 _PLAIN_NAME = re.compile(r"[\w@.&'/ -]+")
 
 
-def _problem(name: str, value: object) -> Optional[str]:
+def _problem(name: str, value: object) -> str | None:
     if name == "owner":
-        ok = (isinstance(value, str) and 0 < len(value.strip()) <= 80
-              and _PLAIN_NAME.fullmatch(value.strip()) is not None)
+        ok = (
+            isinstance(value, str)
+            and 0 < len(value.strip()) <= 80
+            and _PLAIN_NAME.fullmatch(value.strip()) is not None
+        )
         return None if ok else "is not a plain name"
     if name == "data_class":
         return None if value in DATA_CLASSES else f"is not one of {', '.join(DATA_CLASSES)}"
@@ -168,8 +171,13 @@ def enrich(
             "Report this repository's owner, the class of data it handles, how many "
             "years that data must stay confidential, and how changeable its code is.\n"
         )
-        call = AgentCall(skill="pqc-enrich", prompt=prompt, schema=SCHEMA,
-                         roots=(roots[name],), label=f"repo/{name}")
+        call = AgentCall(
+            skill="pqc-enrich",
+            prompt=prompt,
+            schema=SCHEMA,
+            roots=(roots[name],),
+            label=f"repo/{name}",
+        )
         try:
             accepted, dropped = accept(runner(call), roots[name])
         except AgentError as exc:

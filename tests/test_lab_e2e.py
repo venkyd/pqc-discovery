@@ -1,13 +1,17 @@
 """End to end against the running lab. Run with: uv run pytest -m lab"""
+
 from pathlib import Path
 
 import pytest
 
 import pqc.collectors  # noqa: F401
+from pqc import graph
+from pqc.assess import assess
 from pqc.engagement import load_engagement
 from pqc.engine import run
 from pqc.evaluate import evaluate, load_ground_truth
 from pqc.policy import load_policy
+from pqc.report import backlog
 
 pytestmark = pytest.mark.lab
 
@@ -29,9 +33,6 @@ def test_two_lab_runs_give_the_same_ids():
     first = [f.id for f in run(engagement, policy).findings]
     second = [f.id for f in run(engagement, policy).findings]
     assert first == second
-
-
-from pqc import graph
 
 
 @pytest.fixture(scope="module")
@@ -96,10 +97,6 @@ def test_owners_are_unknown_except_where_the_engagement_declares_one(lab_graph):
     assert owners == {"unknown": 25, "@team-payments": 1}
 
 
-from pqc.assess import assess
-from pqc.report import backlog
-
-
 def test_the_seeded_high_risk_items_rank_at_the_top():
     engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
     policy = load_policy(engagement.policy_profile)
@@ -139,8 +136,6 @@ def test_the_lab_matches_its_committed_baseline():
     assert (drift.added, drift.removed, drift.not_compared) == ([], [], {})
 
 
-
-
 def test_the_second_engagement_runs_on_the_same_engine():
     from dataclasses import asdict
 
@@ -176,8 +171,9 @@ def test_aws_findings_join_the_same_graph_report_and_cbom(tmp_path):
     policy = load_policy(engagement.policy_profile)
     result = run(engagement, policy, only=["aws"])
     assert result.ok, result.surfaces
-    kinds = sorted(f.asset.location.removeprefix(AWS_PREFIX + "/").split("/")[0]
-                   for f in result.findings)
+    kinds = sorted(
+        f.asset.location.removeprefix(AWS_PREFIX + "/").split("/")[0] for f in result.findings
+    )
     assert kinds == ["acm", "elb", "elb", "kms", "kms"]
     scored = rank(score_findings(result.findings, policy))
     classical = f"{AWS_PREFIX}/elb/shop/listener/443/key-exchange"
@@ -211,17 +207,26 @@ def test_an_accepted_finding_leaves_the_backlog_and_stays_everywhere_else(tmp_pa
     accepted = load_accepted(Path("engagements/lab/accepted.yaml"))
     assert len(accepted) == 1
     plain = assess(result.findings, engagement, policy).findings
-    marked = assess(result.findings, engagement, policy, accepted=accepted,
-                    today=date(2026, 12, 6), examined={"code"}).findings
+    marked = assess(
+        result.findings,
+        engagement,
+        policy,
+        accepted=accepted,
+        today=date(2026, 12, 6),
+        examined={"code"},
+    ).findings
 
     cache = "repo/payments/cache.py#md5-hash-1"
     assert cache in {f.asset.location for f in backlog(plain)}
     assert cache not in {f.asset.location for f in backlog(marked)}
     assert len(backlog(marked)) == len(backlog(plain)) - 1
-    assert build_cbom(marked, result.run_id)["components"] == \
-        build_cbom(plain, result.run_id)["components"]
-    items = [i for i in load_ground_truth(Path("evals/ground_truth.yaml"))
-             if i["collector"] == "code"]
+    assert (
+        build_cbom(marked, result.run_id)["components"]
+        == build_cbom(plain, result.run_id)["components"]
+    )
+    items = [
+        i for i in load_ground_truth(Path("evals/ground_truth.yaml")) if i["collector"] == "code"
+    ]
     assert evaluate(marked, items).recall == evaluate(plain, items).recall == 1.0
     text = build_report(engagement, result.run_id, result.surfaces, marked, [])
     assert "## Accepted" in text and "it protects nothing" in text
@@ -240,10 +245,13 @@ def test_the_lab_report_shows_quick_wins_commitments_and_the_signature_track():
     assert result.ok, result.surfaces
     beside = Path("engagements/lab")
     findings = assess(
-        result.findings, engagement, policy,
+        result.findings,
+        engagement,
+        policy,
         accepted=load_accepted(beside / "accepted.yaml"),
         commitments=load_commitments(beside / "commitments.yaml"),
-        today=date(2026, 12, 6), examined={s.collector for s in result.surfaces},
+        today=date(2026, 12, 6),
+        examined={s.collector for s in result.surfaces},
     ).findings
 
     by_location = {f.asset.location: f for f in findings}
@@ -262,5 +270,8 @@ def test_the_lab_report_shows_quick_wins_commitments_and_the_signature_track():
     }
     commitments = text.split("## Commitments")[1].split("\n## ")[0]
     assert "2 of " in commitments and "1 is past its date." in commitments
-    assert "| 2026-11-30 | legacy maintainers | `code-key-generation` | `repo/legacy/main.go#rsa-keygen-1` |" in commitments
+    assert (
+        "| 2026-11-30 | legacy maintainers | `code-key-generation` | `repo/legacy/main.go#rsa-keygen-1` |"
+        in commitments
+    )
     assert "## Signatures, certificates and identity" in text

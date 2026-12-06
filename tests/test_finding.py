@@ -123,8 +123,16 @@ def test_library_block_requires_the_library_function():
 
 
 def test_certificate_fingerprint_is_optional():
-    cert = {"not_before": "2026-01-01", "not_after": "2036-01-01", "issuer": "CN=a", "subject": "CN=a"}
-    assert Finding.model_validate(finding_dict(certificate=cert)).certificate.fingerprint_sha256 is None
+    cert = {
+        "not_before": "2026-01-01",
+        "not_after": "2036-01-01",
+        "issuer": "CN=a",
+        "subject": "CN=a",
+    }
+    assert (
+        Finding.model_validate(finding_dict(certificate=cert)).certificate.fingerprint_sha256
+        is None
+    )
     with_fp = Finding.model_validate(
         finding_dict(certificate={**cert, "fingerprint_sha256": "ab" * 32})
     )
@@ -139,8 +147,14 @@ def test_new_asset_types(asset_type):
 def test_score_detail_is_optional_and_strict():
     assert Finding.model_validate(finding_dict()).score_detail is None
     scored = Finding.model_validate(
-        finding_dict(score=60.0, score_detail={"effort": "high", "assumed": ["exposure"],
-                                               "factors": {"risk_weight": 60.0}})
+        finding_dict(
+            score=60.0,
+            score_detail={
+                "effort": "high",
+                "assumed": ["exposure"],
+                "factors": {"risk_weight": 60.0},
+            },
+        )
     )
     assert scored.score_detail.effort == "high"
     with pytest.raises(ValidationError):
@@ -150,17 +164,29 @@ def test_score_detail_is_optional_and_strict():
 def test_triage_block_is_optional_and_strict():
     assert Finding.model_validate(finding_dict()).triage is None
     marked = Finding.model_validate(
-        finding_dict(triage={"verdict": "false_positive", "original_id": "code:abc",
-                             "original_algorithm": "unknown"})
+        finding_dict(
+            triage={
+                "verdict": "false_positive",
+                "original_id": "code:abc",
+                "original_algorithm": "unknown",
+            }
+        )
     )
     assert marked.triage.verdict == "false_positive"
     with pytest.raises(ValidationError):
         Finding.model_validate(
-            finding_dict(triage={"verdict": "dismissed", "original_id": "x",
-                                 "original_algorithm": "y"})
+            finding_dict(
+                triage={"verdict": "dismissed", "original_id": "x", "original_algorithm": "y"}
+            )
         )
     with pytest.raises(ValidationError):
         Finding.model_validate(
-            finding_dict(triage={"verdict": "undetermined", "original_id": "x",
-                                 "original_algorithm": "y", "reason": "free text"})
+            finding_dict(
+                triage={
+                    "verdict": "undetermined",
+                    "original_id": "x",
+                    "original_algorithm": "y",
+                    "reason": "free text",
+                }
+            )
         )

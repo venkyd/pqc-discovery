@@ -1,4 +1,4 @@
-"""Command line entry point: pqc run | eval."""
+"""Command line entry point: pqc run | eval | graph | drift."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 import pqc.collectors  # noqa: F401  (registers built-in collectors)
-from pqc import graph
+from pqc import drift, graph
 from pqc.agents import AgentLog, Runner, SdkRunner
 from pqc.assess import assess
 from pqc.cbom import build_cbom
@@ -156,6 +156,53 @@ def _cmd_graph(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_drift(args: argparse.Namespace) -> int:
+    out_dir = _out_dir(args.engagement)
+    baseline_path = (
+        Path(args.baseline) if args.baseline
+        else Path(args.engagement).parent / "baseline" / "cbom.json"
+    )
+    accept = f"pqc drift {args.engagement} --accept"
+    try:
+        engagement = load_engagement(Path(args.engagement))
+        if not (out_dir / "cbom.json").is_file() or not (out_dir / "run.json").is_file():
+            raise drift.DriftError(
+                f"{out_dir / 'cbom.json'} not found; run `pqc run {args.engagement}` first"
+            )
+        current = drift.load_cbom(out_dir / "cbom.json")
+        surfaces = drift.load_surfaces(out_dir / "run.json")
+        if args.accept:
+            previous = drift.load_cbom(baseline_path) if baseline_path.is_file() else None
+            merged = drift.merge_baseline(previous, current, surfaces)
+            baseline_path.parent.mkdir(parents=True, exist_ok=True)
+            baseline_path.write_text(json.dumps(merged, indent=2) + "\n")
+            print(f"baseline written to {baseline_path}: {len(merged['components'])} findings")
+            return 0
+        if not baseline_path.is_file():
+            raise drift.DriftError(
+                f"no baseline at {baseline_path}; create one with `{accept}` and commit it"
+            )
+        result = drift.compare(drift.load_cbom(baseline_path), current, surfaces)
+    except (EngagementError, drift.DriftError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"drift against {baseline_path}")
+    for line in drift.text_lines(result):
+        print(line)
+    if args.report:
+        Path(args.report).write_text(drift.render(result, engagement.name, accept))
+    failing = result.changed if args.fail_on == "any" else bool(result.blocking)
+    if failing:
+        print(
+            "FAIL: the run differs from the baseline. Remove the new cryptography, or accept "
+            f"it with `{accept}` and commit the baseline."
+        )
+        return 1
+    print("PASS")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pqc")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -181,6 +228,23 @@ def build_parser() -> argparse.ArgumentParser:
     graph_parser.add_argument("query", nargs="?", help="query name; omit to list the queries")
     graph_parser.add_argument("--asset", help="asset location, for queries that need one")
     graph_parser.set_defaults(func=_cmd_graph)
+    drift_parser = sub.add_parser(
+        "drift", help="compare the last run with the engagement's baseline"
+    )
+    drift_parser.add_argument("engagement", help="path to engagement.yaml")
+    drift_parser.add_argument(
+        "--baseline", help="baseline CBOM (default: baseline/cbom.json beside the engagement)"
+    )
+    drift_parser.add_argument(
+        "--accept", action="store_true",
+        help="write the last run into the baseline instead of comparing",
+    )
+    drift_parser.add_argument(
+        "--fail-on", choices=["at-risk", "any"], default="at-risk",
+        help="at-risk: fail on new hndl or signature findings (default); any: on any difference",
+    )
+    drift_parser.add_argument("--report", help="also write the comparison as markdown here")
+    drift_parser.set_defaults(func=_cmd_drift)
     return parser
 
 

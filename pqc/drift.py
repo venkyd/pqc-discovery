@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from pqc.report import inert
+
 FAILING_RISKS = ("hndl", "signature")
 _NAMESPACE = uuid.UUID("6f1d2a9e-5c1b-4c7e-9a43-0d5f6f0b7c11")
 
@@ -169,3 +171,66 @@ def merge_baseline(baseline: Optional[dict], current: dict, surfaces: list[dict]
         "metadata": current.get("metadata", {}),
         "components": components,
     }
+
+
+def _plain(value: object) -> str:
+    """One printable line, so nothing printed can forge another line of output."""
+    return "".join(ch if ch.isprintable() else "?" for ch in str(value))
+
+
+def _groups(drift: Drift) -> list[tuple[str, list[Entry]]]:
+    return [
+        ("new, at quantum risk", drift.blocking),
+        ("new, other", drift.other),
+        ("no longer found", drift.removed),
+    ]
+
+
+def text_lines(drift: Drift) -> list[str]:
+    lines = []
+    for title, group in _groups(drift):
+        if group:
+            lines.append(f"{title} ({len(group)}):")
+            lines += [
+                f"  {_plain(e.risk):14} {_plain(e.name):16} {_plain(e.location)}  {_plain(e.id)}"
+                for e in group
+            ]
+    if not drift.changed:
+        lines.append("no differences from the baseline")
+    lines += [f"not compared: {_plain(name)} ({why})" for name, why in drift.not_compared.items()]
+    return lines
+
+
+def render(drift: Drift, name: str, command: str) -> str:
+    """The comparison as markdown, for a job summary or an issue body. `command`
+    is what accepts the differences."""
+    count = len(drift.blocking)
+    if count:
+        result = f"{count} new finding{'s' if count != 1 else ''} at quantum risk."
+    elif drift.changed:
+        result = "No new findings at quantum risk. Other differences are listed below."
+    else:
+        result = "No differences from the baseline."
+    lines = [f"## PQC drift: {inert(_plain(name))}", "", result]
+    for title, group in _groups(drift):
+        if not group:
+            continue
+        lines += ["", f"### {title[0].upper()}{title[1:]}", "",
+                  "| Risk | Cryptography | Location | Finding |", "| --- | --- | --- | --- |"]
+        lines += [
+            f"| {inert(_plain(e.risk))} | {inert(_plain(e.name))} | "
+            f"{inert(_plain(e.location))} | {inert(_plain(e.id))} |"
+            for e in group
+        ]
+    if drift.not_compared:
+        listed = ", ".join(f"{inert(_plain(n))} ({why})" for n, why in drift.not_compared.items())
+        lines += ["", f"Not compared: {listed}."]
+    if drift.changed:
+        lines += [
+            "",
+            "To accept these differences, run the command below and commit the baseline, "
+            "so the change is visible in review:",
+            "",
+            f"    {command}",
+        ]
+    return "\n".join(lines) + "\n"

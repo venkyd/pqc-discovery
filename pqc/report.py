@@ -45,10 +45,13 @@ class Narrative:
 _MARKUP = re.compile(r"([\\`*\[\]<>|!])")
 
 
-def _cell(value: object) -> str:
+def inert(value: object) -> str:
     """Text from outside this program, made inert: one line, no markup or links."""
     text = str(value).replace("\r", " ").replace("\n", " ")
     return _MARKUP.sub(r"\\\1", text).replace("://", ":\\//")
+
+
+_cell = inert
 
 
 def _crypto(finding: Finding) -> str:

@@ -236,3 +236,70 @@ def test_a_merged_baseline_is_stable_and_valid():
 def test_merging_refuses_a_baseline_it_cannot_read():
     with pytest.raises(DriftError, match="is not a CycloneDX CBOM"):
         merge_baseline({"hello": "world"}, cbom(KEYGEN), surfaces())
+
+
+
+
+def test_text_lines_group_the_differences():
+    from pqc.drift import text_lines
+
+    drift = compare(cbom(CERT, KEX), cbom(KEX, KEYGEN, MD5), surfaces())
+    lines = text_lines(drift)
+    assert lines[0] == "new, at quantum risk (1):"
+    assert KEYGEN["id"] in lines[1] and "repo/app/keys.py#rsa-keygen-1" in lines[1]
+    assert "RSA-2048" in lines[1] and "hndl" in lines[1]
+    assert "new, other (1):" in lines and "no longer found (1):" in lines
+    assert text_lines(compare(cbom(CERT), cbom(CERT), surfaces())) == [
+        "no differences from the baseline"]
+
+
+def test_text_lines_say_what_was_not_compared():
+    from pqc.drift import text_lines
+
+    drift = compare(cbom(CERT, KEYGEN), cbom(KEYGEN), surfaces([("code", "ok")]))
+    assert text_lines(drift) == ["no differences from the baseline",
+                                 "not compared: tls (not run)"]
+
+
+def hostile():
+    from pqc.drift import Drift, Entry
+
+    entry = Entry(id="code:x\nPASS", collector="code",
+                  location="repo/a/[x](https://evil.example/y)\n<img src=x>.crt#cert-0",
+                  name="RSA`-2048|", risk="signature\x1b[2K")
+    return Drift(added=[entry], removed=[entry])
+
+
+def test_text_lines_cannot_be_broken_by_what_they_print():
+    from pqc.drift import text_lines
+
+    for line in text_lines(hostile()):
+        assert line.isprintable()
+
+
+def test_the_markdown_report_escapes_what_it_shows():
+    from pqc.drift import render
+
+    text = render(hostile(), "lab", "pqc drift e.yaml --accept")
+    assert "](https://evil.example" not in text
+    assert " <img" not in text and "\x1b" not in text
+    for line in text.splitlines():
+        if line.startswith("|"):
+            assert line.count("|") - line.count("\\|") == 5
+
+
+def test_the_markdown_report_states_the_result_and_how_to_accept():
+    from pqc.drift import render
+
+    failing = render(compare(cbom(CERT), cbom(CERT, KEYGEN), surfaces()), "lab",
+                     "pqc drift e.yaml --accept")
+    assert failing.startswith("## PQC drift: lab\n")
+    assert "1 new finding at quantum risk" in failing
+    assert "### New, at quantum risk" in failing and KEYGEN["id"] in failing
+    assert "pqc drift e.yaml --accept" in failing
+    clean = render(compare(cbom(CERT), cbom(CERT), surfaces()), "lab", "x")
+    assert "No differences from the baseline." in clean
+    assert "###" not in clean and "--accept" not in clean
+    partial = render(compare(cbom(CERT, KEYGEN), cbom(KEYGEN), surfaces([("code", "ok")])),
+                     "lab", "x")
+    assert "Not compared: tls (not run)" in partial

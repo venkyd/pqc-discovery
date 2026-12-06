@@ -27,6 +27,9 @@ WRAPPED = "repo/payments/vault.py#dynamic-crypto-import-1"
 @pytest.fixture(scope="module")
 def lab():
     engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
+    # The lab declares facts for the payments repo. Drop them here, or the
+    # skill is never asked for them and these evals test nothing.
+    engagement.assets = {}
     policy = load_policy(engagement.policy_profile)
     findings = run(engagement, policy, only=["code"]).findings
     # One finding per repo, so every repo is enriched whether or not the lab is up.

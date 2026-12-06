@@ -255,7 +255,7 @@ def _plain(value: object) -> str:
 
 def _groups(drift: Drift) -> list[tuple[str, list[Entry]]]:
     return [
-        ("new, at quantum risk", drift.blocking),
+        ("new, at quantum risk", [e for e in drift.added if e.risk in FAILING_RISKS]),
         ("new, other", drift.other),
         ("no longer found", drift.removed),
     ]

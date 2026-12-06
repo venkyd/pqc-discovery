@@ -130,7 +130,9 @@ class Policy(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     profile: str = Field(min_length=1)
-    version: str = Field(default="unversioned", min_length=1, max_length=40)
+    version: str = Field(default="unversioned", pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,39}$")
+    # "stock", or where a client's own file was found; set by load_policy.
+    source: str = ""
     # The first 12 hex digits of the file's SHA-256; set by load_policy, not read from the file.
     digest: str = ""
     references: list[str] = Field(default_factory=list)
@@ -154,7 +156,20 @@ class Policy(BaseModel):
 
     def record(self) -> dict:
         """What a run stores so its classifications can be traced to this policy."""
-        return {"profile": self.profile, "version": self.version, "digest": self.digest}
+        return {
+            "profile": self.profile,
+            "version": self.version,
+            "digest": self.digest,
+            "source": self.source,
+        }
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def _version_as_text(cls, value: object) -> object:
+        # YAML reads an unquoted 2027-01-15, 3 or 1.2 as a date or a number.
+        if isinstance(value, bool):
+            return value
+        return str(value) if isinstance(value, (date, int, float)) else value
 
     def known_algorithms(self) -> list[str]:
         """Every algorithm name a rule lists, as spelled in the policy file."""
@@ -171,13 +186,25 @@ def load_policy(profile: str, policy_dir: Path | None = None, beside: Path | Non
     beside the engagement file (`beside`) is tried first, so a client can keep
     its own profile with its engagement, and then the stock profiles.
     """
-    if not _PROFILE_NAME.match(profile or ""):
+    if not _PROFILE_NAME.fullmatch(profile or ""):
         raise PolicyError(f"policy profile {profile!r} is not a plain file name")
+    stock = data_dir("policy")
     if policy_dir is not None:
         folders = [Path(policy_dir)]
     else:
-        folders = ([Path(beside) / "policy"] if beside is not None else []) + [data_dir("policy")]
+        folders = ([Path(beside) / "policy"] if beside is not None else []) + [stock]
     path = next((f / f"{profile}.yaml" for f in folders if (f / f"{profile}.yaml").is_file()), None)
+    if (
+        path is not None
+        and policy_dir is None
+        and path.parent.resolve() != stock.resolve()
+        and (stock / f"{profile}.yaml").is_file()
+    ):
+        # Otherwise a run under a client's rules would read as a stock run.
+        raise PolicyError(
+            f"{path} has the name of a stock profile ({profile}); give a profile kept beside "
+            "the engagement file its own name"
+        )
     if path is None:
         looked = " or ".join(str(f) for f in folders)
         raise PolicyError(f"policy profile {profile!r} not found in {looked}")
@@ -186,5 +213,15 @@ def load_policy(profile: str, policy_dir: Path | None = None, beside: Path | Non
         policy = Policy.model_validate(yaml.safe_load(raw))
     except (yaml.YAMLError, ValidationError, UnicodeDecodeError) as exc:
         raise PolicyError(f"policy profile {profile!r} at {path} is invalid: {exc}") from exc
+    if policy.profile != profile:
+        raise PolicyError(
+            f"policy file {path} says its profile is {policy.profile!r}; it must be {profile!r}, "
+            "the name of the file"
+        )
     policy.digest = hashlib.sha256(raw).hexdigest()[:12]
+    if policy_dir is not None:
+        policy.source = "a named folder"
+    else:
+        same = path.parent.resolve() == stock.resolve()
+        policy.source = "stock" if same else "beside the engagement file"
     return policy

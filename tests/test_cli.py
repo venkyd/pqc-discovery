@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 import yaml
@@ -588,3 +589,10 @@ def test_validate_checks_and_counts_the_side_files(tmp_path, capsys):
     (tmp_path / "commitments.yaml").write_text("commitments:\n  - finding: nope\n")
     assert main(["validate", str(path)]) == 2
     assert "commitments.yaml" in capsys.readouterr().err
+
+
+def test_validate_shows_the_policy_version_and_source(tmp_path, capsys):
+    path = write_engagement(tmp_path, collectors=["tls"])
+    assert main(["validate", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert re.search(r"policy nist, version \S+ \([0-9a-f]{12}\), stock", out)

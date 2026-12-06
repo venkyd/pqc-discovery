@@ -83,9 +83,11 @@ libraries inside images, the collector pulls image contents from the registry.
 ## Your own policy profile
 
 The stock profile is `policy/nist.yaml`. To change a rule or a weight, copy it
-into a `policy` folder beside your engagement file, give it your own `profile`
-name and `version`, and name it as `policy_profile` in the engagement file. A
-profile beside the engagement file is found before the stock ones.
+into a `policy` folder beside your engagement file under a name of your own
+(`house.yaml` with `profile: house`), give it a `version`, and name it as
+`policy_profile` in the engagement file. A file that takes a stock profile's
+name is refused, so a run under your rules never reads as a stock run; the
+report and `pqc validate` say where the profile came from.
 
 To require AES-256, add this rule above the stock AES rule:
 
@@ -101,8 +103,9 @@ you change the file.
 
 ## Installing without a checkout
 
-The policy and scan rules ship inside the package, so the tool runs from any
-folder once installed from a wheel. Semgrep is found beside the interpreter.
+The policy, scan rules and skills ship inside the package, so the tool runs
+from any folder once installed from a wheel. Paths in the engagement file are
+still read relative to the folder you run from. Semgrep is found beside the interpreter.
 Install with the versions in this repo's lock file; a plain install takes
 Semgrep's own pins, which include two packages with published advisories.
 
@@ -140,8 +143,10 @@ engagement repository, never here.
 
 - **Listener key exchange is inferred, not observed.** An AWS listener's
   security policy says what it offers. What clients negotiate, and what happens
-  between the load balancer and its targets, is not seen. A policy name the
-  tool does not recognise is reported as unknown.
+  between the load balancer and its targets, is not seen. A listener that
+  offers hybrid key exchange scores zero even though it still accepts classical
+  clients. A policy name the tool does not recognise, including the CNSA 2.0
+  interop policies, is reported as unknown.
 - **A policy file kept outside the repo must list every risk.** A profile
   written before a risk category was added (`adequate` is the newest) is
   refused until it gives that category a weight.

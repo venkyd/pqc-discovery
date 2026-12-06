@@ -18,9 +18,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from pqc.resources import data_dir
+
 ALLOWED_TOOLS = ("Read", "Grep", "Glob")
 OUTPUT_TOOL = "StructuredOutput"
-SKILLS_DIR = Path(__file__).resolve().parent.parent / "skills" / "skills"
+SKILLS_DIR = data_dir("skills", checkout="skills/skills")
 
 _SKILL_NAME = re.compile(r"[a-z][a-z0-9-]*")
 _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)

@@ -33,7 +33,7 @@ NEXT_STEP = {
     "keep its lifetime short until then.",
     "no_pqc_support": "Upgrade this library to a version that supports PQC. Everything "
     "built on it is blocked until then.",
-    "weakened": "Move to a 256-bit symmetric key or a longer hash.",
+    "weakened": "Replace this cipher or hash with a current one, such as AES or SHA-256.",
     "pre_standard": "Move to the final standard (ML-KEM, ML-DSA or SLH-DSA). The draft "
     "does not interoperate with it and libraries are removing it.",
     "unknown": "Establish which algorithm is in use, then classify it.",
@@ -94,6 +94,8 @@ def build_report(
     version = ""
     if policy and policy.get("version"):
         version = f", version `{_cell(policy['version'])}` (`{_cell(policy.get('digest', ''))}`)"
+        if policy.get("source") and policy["source"] != "stock":
+            version += f", a client profile found {_cell(policy['source'])}"
 
     lines = [
         f"# PQC discovery report: {engagement.name}",

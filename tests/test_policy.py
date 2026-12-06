@@ -175,6 +175,61 @@ def test_a_policy_says_which_version_and_content_it_is(nist, tmp_path):
 
     stock = yaml.safe_load((data_dir("policy") / "nist.yaml").read_text())
     del stock["version"]
+    stock["profile"] = "old"
     (tmp_path / "old.yaml").write_text(yaml.safe_dump(stock))
     old = load_policy("old", tmp_path).record()
     assert old["version"] == "unversioned" and old["digest"] != record["digest"]
+
+
+@pytest.mark.parametrize("algorithm,size", [("3DES", 168), ("DES", 56), ("RC4", None)])
+def test_a_broken_cipher_is_weakened_whatever_function_it_was_found_under(nist, algorithm, size):
+    # Triage reports "encryption", never "symmetric".
+    for function in ("symmetric", "encryption", "unknown"):
+        assert nist.classify(algorithm, function, size) == ("weakened", "nist/broken-symmetric")
+
+
+def _client_profile(tmp_path, name="house", **changes):
+    import yaml
+
+    from pqc.resources import data_dir
+
+    data = yaml.safe_load((data_dir("policy") / "nist.yaml").read_text())
+    data.update({"profile": name, "version": "1"}, **changes)
+    (tmp_path / "policy").mkdir(exist_ok=True)
+    (tmp_path / "policy" / f"{name}.yaml").write_text(yaml.safe_dump(data))
+    return tmp_path
+
+
+def test_a_policy_records_where_it_came_from(nist, tmp_path):
+    assert nist.record()["source"] == "stock"
+    house = load_policy("house", beside=_client_profile(tmp_path))
+    assert house.record()["source"] == "beside the engagement file"
+
+
+def test_a_client_profile_may_not_take_a_stock_name(tmp_path):
+    with pytest.raises(PolicyError, match="stock profile"):
+        load_policy("nist", beside=_client_profile(tmp_path, name="nist"))
+
+
+def test_the_profile_inside_the_file_must_be_the_file_name(tmp_path):
+    _client_profile(tmp_path, name="house", profile="nist")
+    with pytest.raises(PolicyError, match="profile"):
+        load_policy("house", beside=tmp_path)
+
+
+@pytest.mark.parametrize("profile", ["nist\n", "a b", "x\x1b[31m"])
+def test_a_profile_name_is_one_plain_word(profile):
+    with pytest.raises(PolicyError):
+        load_policy(profile)
+
+
+def test_a_version_may_be_written_unquoted_and_must_be_plain(tmp_path):
+    import datetime
+
+    for written, read in [(datetime.date(2027, 1, 15), "2027-01-15"), (3, "3"), (1.2, "1.2")]:
+        assert (
+            load_policy("house", beside=_client_profile(tmp_path, version=written)).version == read
+        )
+    _client_profile(tmp_path, version="1\x1b[31m red")
+    with pytest.raises(PolicyError, match="version"):
+        load_policy("house", beside=tmp_path)

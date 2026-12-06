@@ -54,9 +54,9 @@ and overrides it for a specific finding.
 
 ## code-key-generation: Classical key generation or encryption in code
 
-**Applies to:** Code that generates an RSA or elliptic-curve key or encrypts with one, and symmetric keys shorter than 256 bits.
+**Applies to:** Code that generates an RSA or elliptic-curve key or encrypts with one, and broken ciphers such as 3DES and RC4.
 
-**Options:** Put key generation behind one interface. Re-wrap stored data keys with a hybrid KEM. For a short symmetric key, move to 256 bits.
+**Options:** Put key generation behind one interface. Re-wrap stored data keys with a hybrid KEM. For a broken cipher, move to AES.
 
 **Interim step:** A crypto-agile interface: the algorithm is chosen by configuration, so the later change is not a code change.
 

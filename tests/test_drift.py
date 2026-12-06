@@ -481,3 +481,13 @@ def test_a_policy_change_since_the_baseline_is_stated():
     )
     # A baseline written before policies were recorded says nothing either way.
     assert compare(cbom(KEX), new, surfaces()).policy_change is None
+
+
+def test_a_reclassified_finding_is_listed_once_and_not_as_new():
+    from pqc.drift import render, text_lines
+
+    drift = compare(cbom(reclassed(KEX, "unknown")), cbom(KEX), surfaces())
+    text = "\n".join(text_lines(drift))
+    assert text.count(KEX["id"]) == 1 and "new, at quantum risk" not in text
+    page = render(drift, "lab", "pqc drift x --accept")
+    assert page.count(KEX["id"]) == 1 and "### New, at quantum risk" not in page

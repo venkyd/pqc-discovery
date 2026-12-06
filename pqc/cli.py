@@ -240,7 +240,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         print(f"error: {plain(exc)}", file=sys.stderr)
         return 2
 
-    print(f"engagement {engagement.name}: tier {engagement.tier}, policy {policy.profile}")
+    print(
+        f"engagement {engagement.name}: tier {engagement.tier}, policy {plain(policy.profile)}, "
+        f"version {plain(policy.version)} ({policy.digest}), {plain(policy.source)}"
+    )
     warnings = []
     for collector in collectors:
         targets = engagement.targets(collector.scope_kind)

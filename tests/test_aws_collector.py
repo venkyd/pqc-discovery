@@ -632,7 +632,9 @@ def test_certificate_text_cannot_carry_markup_into_a_finding(cloud):
         ("ELBSecurityPolicy-TLS13-1-2-RFC9151-INTEROP1-FIPS-2023-07", "ECDH", "medium"),
         ("ELBSecurityPolicy-TLS13-1-2-PQ-2025-09", "X25519MLKEM768", "medium"),
         ("ELBSecurityPolicy-TLS13-1-2-Res-FIPS-PQ-2025-09", "X25519MLKEM768", "medium"),
-        ("ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07", "ML-KEM-1024", "medium"),
+        # Offers ML-KEM-1024 with a classical fallback; not confirmed, so not classified.
+        ("ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07", "unknown", "low"),
+        ("ELBSecurityPolicy-2016-08\n", "unknown", "low"),
         # Not a predefined policy this tool knows: say so, do not guess.
         ("my-custom-policy", "unknown", "low"),
         ("ELBSecurityPolicy-PQ-Future-2031-01", "unknown", "low"),

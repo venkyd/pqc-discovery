@@ -133,7 +133,8 @@ Changes from the original spec are marked.
 - **`quantum_risk` replaces `quantum_vulnerable` (changed).** Values:
   - `hndl`: classical public-key key exchange or encryption, exposed to harvest-now-decrypt-later
   - `signature`: classical signature
-  - `weakened`: symmetric keys under 256 bits or short hashes
+  - `weakened`: broken ciphers or short hashes
+  - `adequate`: AES at any key size under the NIST profile; scores zero
   - `hybrid`: classical combined with PQC
   - `pqc`: PQC only
   - `unknown`: could not be determined

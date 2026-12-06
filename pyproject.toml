@@ -41,6 +41,7 @@ packages = ["pqc"]
 [tool.hatch.build.targets.wheel.force-include]
 "policy" = "pqc/_data/policy"
 "rules" = "pqc/_data/rules"
+"skills/skills" = "pqc/_data/skills"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -52,7 +52,6 @@ rules:
   # Broken today, whatever the key size.
   - id: nist/broken-symmetric
     algorithms: [RC4, DES, 3DES]
-    functions: [symmetric]
     quantum_risk: weakened
 
   # Collisions are practical for MD5 and SHA-1; a quantum computer weakens

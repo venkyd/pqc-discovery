@@ -287,10 +287,11 @@ def acm_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
 # AWS's predefined load balancer security policies, by family of name. Source:
 # "Security policies for your Application Load Balancer" and the Network Load
 # Balancer page of the same name, read 2026-12-06. A name outside these families
-# is reported as unknown rather than guessed at.
+# is reported as unknown. That includes the CNSA 2.0 interop policies, which offer
+# ML-KEM-1024 with a classical fallback: their names were not confirmed, and
+# "PQC" would overstate a listener that still accepts classical handshakes.
 _TLS13 = r"TLS13-1-[0-3](-(Res|Ext[0-2]))?(-FIPS)?"
 _HYBRID_POLICY = re.compile(rf"^ELBSecurityPolicy-{_TLS13}-PQ-\d{{4}}-\d{{2}}$")
-_CNSA2_POLICY = re.compile(r"^ELBSecurityPolicy-TLS13-1-[23]-CNSA2-INTEROP\d-FIPS-PQ-\d{4}-\d{2}$")
 _CLASSICAL_POLICY = re.compile(
     r"^ELBSecurityPolicy-("
     r"\d{4}-\d{2}"
@@ -305,16 +306,14 @@ _CLASSICAL_POLICY = re.compile(
 def listener_capability(policy: str) -> tuple[str, str, str]:
     """Key exchange a listener's security policy offers: the algorithm to
     record, how sure that is, and the words for the evidence."""
-    if _HYBRID_POLICY.match(policy):
+    if _HYBRID_POLICY.fullmatch(policy):
         # X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024, on TLS 1.3 only.
         return (
             "X25519MLKEM768",
             "medium",
             "offers hybrid ML-KEM key exchange with a classical fallback",
         )
-    if _CNSA2_POLICY.match(policy):
-        return "ML-KEM-1024", "medium", "offers ML-KEM-1024 key exchange with a classical fallback"
-    if _CLASSICAL_POLICY.match(policy):
+    if _CLASSICAL_POLICY.fullmatch(policy):
         return "ECDH", "medium", "offers classical key exchange only"
     return (
         "unknown",

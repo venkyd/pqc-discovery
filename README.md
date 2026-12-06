@@ -59,10 +59,14 @@ To try it without Docker, scan only the lab's sample code:
 
 ```bash
 uv sync --locked
-uv run pqc validate engagements/lab/engagement.yaml
-uv run pqc run engagements/lab/engagement.yaml --only code --no-model
-uv run pqc drift engagements/lab/engagement.yaml
+source .venv/bin/activate   # once per terminal; puts `pqc` on the path
+pqc validate engagements/lab/engagement.yaml
+pqc run engagements/lab/engagement.yaml --only code --no-model
+pqc drift engagements/lab/engagement.yaml
 ```
+
+Without activating the environment, put `uv run` in front of each command
+(`uv run pqc validate …`).
 
 Then open `engagements/lab/out/report.md`. The drift output lists the network,
 cluster and cloud collectors as not run. One sample certificate is generated
@@ -72,13 +76,14 @@ The full lab:
 
 ```bash
 uv sync
-uv run pqc validate engagements/lab/engagement.yaml
+source .venv/bin/activate
+pqc validate engagements/lab/engagement.yaml
 lab/up.sh
-uv run pqc run engagements/lab/engagement.yaml
-uv run pqc eval engagements/lab/engagement.yaml
-uv run pqc graph engagements/lab/engagement.yaml
-uv run pqc graph engagements/lab/engagement.yaml depends-on --asset ldap/localhost:1636/cert/0
-uv run pqc drift engagements/lab/engagement.yaml
+pqc run engagements/lab/engagement.yaml
+pqc eval engagements/lab/engagement.yaml
+pqc graph engagements/lab/engagement.yaml
+pqc graph engagements/lab/engagement.yaml depends-on --asset ldap/localhost:1636/cert/0
+pqc drift engagements/lab/engagement.yaml
 lab/down.sh
 ```
 
@@ -173,8 +178,8 @@ Three skills in `skills/` support the people doing the work:
 it is committed. `pqc drift` compares the last run with it, by finding id.
 
 ```bash
-uv run pqc run engagements/lab/engagement.yaml --only code --no-model
-uv run pqc drift engagements/lab/engagement.yaml
+pqc run engagements/lab/engagement.yaml --only code --no-model
+pqc drift engagements/lab/engagement.yaml
 ```
 
 It exits 1 when the run has a finding at quantum risk (`hndl` or `signature`)
@@ -200,7 +205,7 @@ To accept a change, update the baseline in the same pull request so the
 acceptance is visible in review:
 
 ```bash
-uv run pqc drift engagements/lab/engagement.yaml --accept
+pqc drift engagements/lab/engagement.yaml --accept
 git add engagements/lab/baseline/cbom.json
 ```
 

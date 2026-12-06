@@ -1,6 +1,6 @@
 # PQC Discovery Accelerator: Design
 
-Dec 5, 2026. Supersedes the open points in `docs/original-poc-spec.md`, which remains the source for lab contents and milestones.
+Dec 5, 2026. This is the design the project was built from. The README describes what exists now, including the lab's contents and the steps added since.
 
 ## Purpose
 
@@ -62,7 +62,7 @@ Rules:
 ```
 pqc-discovery/
   README.md
-  docs/superpowers/specs/     design documents
+  docs/design.md              this document
   pqc/                        the engine (Python package)
     cli.py                    pqc run | eval | drift | graph
     engagement.py             load and validate engagement.yaml, scope checks

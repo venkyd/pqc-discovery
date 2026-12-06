@@ -5,7 +5,7 @@ evidence-backed inventory. Built as a reference implementation on a synthetic
 lab, and structured so the same engine runs against a client estate described
 by one engagement file.
 
-Design: `docs/superpowers/specs/2026-12-05-pqc-discovery-accelerator-design.md`
+Design: `docs/design.md`
 
 ## Status
 

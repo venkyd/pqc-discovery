@@ -447,3 +447,11 @@ def test_an_acceptance_is_not_called_missing_when_its_collector_failed(tmp_path,
         {"finding": "fake:0123456789ab", "reason": "No longer exists anywhere.", "by": "ops"}]}))
     assert main(["run", str(fake_only)]) == 1
     assert "did not find" not in (tmp_path / "out" / "report.md").read_text()
+
+
+def test_validate_prints_what_the_engagement_declares_about_assets(tmp_path, capsys):
+    path = write_engagement(tmp_path, collectors=["tls"], assets={
+        "tls/a:1": {"owner": "platform", "shelf_life_years": 7}})
+    assert main(["validate", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "declared for tls/a:1: owner platform, shelf_life_years 7" in out

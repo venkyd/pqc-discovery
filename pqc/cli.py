@@ -244,6 +244,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             warnings.append(f"scope lists {kind} targets but no enabled collector reads them")
     for location, exposure in engagement.exposure.items():
         print(f"declared exposure: {plain(location)} is {exposure}")
+    for location, facts in engagement.assets.items():
+        said = ", ".join(f"{name} {plain(value)}"
+                         for name, value in facts.model_dump(exclude_none=True).items())
+        print(f"declared for {plain(location)}: {said}")
     if engagement.model_mode == "on":
         print(
             f"model: on ({plain(engagement.model)}, budget ${engagement.model_budget_usd:g} a run). "

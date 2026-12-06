@@ -275,3 +275,54 @@ def test_findings_gathered_before_a_collector_fails_are_kept(engagement, policy,
     assert by_target["a:1"].findings == 1
     assert sorted(f.asset.name for f in result.findings) == ["a:1", "b:2"]
     assert not result.ok
+
+
+def declared_engagement(assets, exposure=None):
+    return Engagement.model_validate(
+        {
+            "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
+            "scope": {"tls": ["a:1", "b:2"]}, "collectors": ["fake"], "assets": assets,
+            "exposure": exposure or {},
+        }
+    )
+
+
+def test_declared_facts_fill_what_is_unknown_and_say_where_they_came_from(policy, fake):
+    fake()
+    result = run(declared_engagement(
+        {"tls/a:1": {"owner": "platform", "shelf_life_years": 7,
+                     "changeability": "configuration", "data_class": "customer"}},
+        exposure={"tls/a:1": "internet"}), policy, now=NOW)
+    by_name = {f.asset.name: f.enrichment for f in result.findings}
+    a = by_name["a:1"]
+    assert (a.owner, a.shelf_life_years, a.changeability, a.data_class, a.exposure) == (
+        "platform", 7, "configuration", "customer", "internet")
+    assert a.sources == [
+        "engagement.yaml exposure", "engagement.yaml assets: owner",
+        "engagement.yaml assets: data_class", "engagement.yaml assets: shelf_life_years",
+        "engagement.yaml assets: changeability"]
+    assert by_name["b:2"].owner == "unknown" and by_name["b:2"].sources == []
+
+
+def test_a_fact_set_by_a_collector_is_not_overridden_by_a_declaration(policy, fake):
+    fake(make=lambda t: [draft(t, enrichment={"changeability": "vendor",
+                                              "sources": ["collector"]})])
+    result = run(declared_engagement(
+        {"tls": {"changeability": "configuration", "owner": "platform"}}), policy, now=NOW)
+    for finding in result.findings:
+        assert finding.enrichment.changeability == "vendor"
+        assert finding.enrichment.owner == "platform"
+        assert finding.enrichment.sources == ["collector", "engagement.yaml assets: owner"]
+
+
+def test_a_declared_shelf_life_and_changeability_are_not_assumed_when_scoring(policy, fake):
+    from pqc.scoring import score_findings
+
+    fake(make=lambda t: [draft(t, algorithm="X25519", function="key_exchange", key_size=None)])
+    result = run(declared_engagement(
+        {"tls/a:1": {"shelf_life_years": 7, "changeability": "configuration"}},
+        exposure={"tls": "internet"}), policy, now=NOW)
+    by_name = {f.asset.name: f for f in score_findings(result.findings, policy)}
+    assert by_name["a:1"].score_detail.assumed == []
+    assert by_name["a:1"].score_detail.effort == "low"
+    assert set(by_name["b:2"].score_detail.assumed) >= {"changeability"}

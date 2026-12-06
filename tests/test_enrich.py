@@ -214,3 +214,10 @@ def test_an_unreadable_cited_file_drops_the_field(repos, monkeypatch):
     accepted, dropped = accept(answer(), (repos / "payments").resolve())
     assert "owner" not in accepted
     assert dropped == ["owner cites a file that could not be read"]
+
+
+def test_the_engagement_file_accepts_the_same_values_enrichment_does():
+    from pqc import engagement, enrich
+
+    assert engagement.DATA_CLASSES == enrich.DATA_CLASSES
+    assert engagement.CHANGEABILITY == enrich.CHANGEABILITY

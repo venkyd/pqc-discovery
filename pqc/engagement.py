@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional, get_args
 from urllib.parse import urlsplit
 
 import yaml
@@ -105,6 +105,37 @@ class Scope(BaseModel):
         return values
 
 
+DataClass = Literal["customer", "employee", "financial", "credentials", "internal", "public"]
+Changeability = Literal["own", "configuration", "vendor", "hardware"]
+DATA_CLASSES = get_args(DataClass)
+CHANGEABILITY = get_args(Changeability)
+
+
+class AssetFacts(BaseModel):
+    """What the client states about an asset and no collector can observe."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    owner: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    data_class: Optional[DataClass] = None
+    shelf_life_years: Optional[Annotated[int, Field(strict=True, ge=0, le=100)]] = None
+    changeability: Optional[Changeability] = None
+
+    @field_validator("owner")
+    @classmethod
+    def _one_printable_line(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not value.isprintable():
+            raise ValueError("owner must be one line of printable text")
+        return value
+
+    @model_validator(mode="after")
+    def _says_something(self) -> "AssetFacts":
+        if not self.model_dump(exclude_none=True):
+            raise ValueError("an assets entry declares at least one of owner, data_class, "
+                             "shelf_life_years, changeability")
+        return self
+
+
 class Engagement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -115,6 +146,7 @@ class Engagement(BaseModel):
     scope: Scope
     collectors: list[str] = Field(min_length=1)
     exposure: dict[str, Literal["internet", "internal"]] = Field(default_factory=dict)
+    assets: dict[str, AssetFacts] = Field(default_factory=dict)
     model: str = Field(default="claude-sonnet-5-5", min_length=1)
     model_budget_usd: float = Field(default=2.0, gt=0)
 
@@ -155,6 +187,18 @@ class Engagement(BaseModel):
             ):
                 best = prefix
         return self.exposure[best] if best is not None else None
+
+    def declared_facts(self, location: str) -> dict:
+        """What the engagement file declares for a location. Every matching
+        prefix contributes; a longer prefix overrides a shorter one."""
+        matching = [
+            prefix for prefix in self.assets
+            if location == prefix.rstrip("/") or location.startswith(prefix.rstrip("/") + "/")
+        ]
+        facts: dict = {}
+        for prefix in sorted(matching, key=lambda p: len(p.rstrip("/"))):
+            facts.update(self.assets[prefix].model_dump(exclude_none=True))
+        return facts
 
 
 def load_engagement(path: Path) -> Engagement:

@@ -266,3 +266,37 @@ def test_an_emulator_endpoint_with_whitespace_or_control_characters_is_rejected(
     with pytest.raises(ValidationError):
         aws_engagement(endpoint_url=url)
 
+
+
+def test_declared_facts_merge_by_prefix_and_the_longest_wins(tmp_path):
+    eng = load_engagement(write(tmp_path, assets={
+        "repo": {"owner": "platform", "changeability": "own"},
+        "repo/payments": {"owner": "@team-payments", "data_class": "customer",
+                          "shelf_life_years": 7},
+    }))
+    assert eng.declared_facts("repo/payments/keys.py#rsa-keygen-1") == {
+        "owner": "@team-payments", "changeability": "own", "data_class": "customer",
+        "shelf_life_years": 7}
+    assert eng.declared_facts("repo/auth/tokens.js#jwt-sign-alg-1") == {
+        "owner": "platform", "changeability": "own"}
+    assert eng.declared_facts("repo/paymentsx/a.py#x-1") == {
+        "owner": "platform", "changeability": "own"}
+    assert eng.declared_facts("tls/a:443/key-exchange") == {}
+
+
+@pytest.mark.parametrize(
+    "facts,message",
+    [({}, "at least one"),
+     ({"owner": "a\nb"}, "one line"),
+     ({"owner": ""}, "owner"),
+     ({"owner": "x" * 101}, "owner"),
+     ({"data_class": "secret"}, "data_class"),
+     ({"shelf_life_years": -1}, "shelf_life_years"),
+     ({"shelf_life_years": True}, "shelf_life_years"),
+     ({"shelf_life_years": "seven"}, "shelf_life_years"),
+     ({"changeability": "easy"}, "changeability"),
+     ({"exposure": "internet"}, "exposure")],
+)
+def test_an_asset_declaration_that_is_not_well_formed_is_refused(tmp_path, facts, message):
+    with pytest.raises(EngagementError, match=message):
+        load_engagement(write(tmp_path, assets={"repo/payments": facts}))

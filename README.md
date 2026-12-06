@@ -16,7 +16,7 @@ tool records):
 | What it protects | Customer data that must stay confidential for 7 years (declared in the engagement file) |
 | Who can change it | `@team-payments` |
 | Priority and effort | 80 of 100, medium effort |
-| What closes it | The finding is gone on the next run, and the drift check passes |
+| What closes it | The same target is run again, the finding is gone and the drift check passes; the owner confirms that representative clients still connect |
 
 | If you are | Start with | You will be able to |
 | --- | --- | --- |
@@ -173,10 +173,23 @@ uv run pqc drift engagements/lab/engagement.yaml
 ```
 
 It exits 1 when the run has a finding at quantum risk (`hndl` or `signature`)
-that the baseline does not, 0 otherwise, and 2 when it cannot compare (no run,
-no baseline, a baseline it cannot read). Other new findings and findings that
-are gone are listed and do not fail it; `--fail-on any` makes any difference
-fail. Collectors that did not run are not compared.
+that the baseline does not hold at that risk: a new finding, or a known one
+whose risk has moved into one of those two. It exits 0 otherwise, and 2 when it
+cannot compare (no run, no baseline, a baseline it cannot read). Other new
+findings, other risk changes and findings that are gone are listed and do not
+fail it; `--fail-on any` makes any difference fail. Collectors that did not run
+are not compared.
+
+When the policy file differs from the one the baseline was made with, the
+output says so, with both versions. That line alone does not fail the check.
+
+### Closing a finding
+
+A finding is closed when the same target is run again and the finding is gone,
+or is now classified `hybrid`, `pqc` or `adequate`, and the drift check passes.
+The tool reads configuration and what a server offers. It does not test that
+clients still connect after a change: the owner checks that with representative
+clients before the change is accepted.
 
 To accept a change, update the baseline in the same pull request so the
 acceptance is visible in review:

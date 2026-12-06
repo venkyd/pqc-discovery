@@ -1,5 +1,5 @@
 # Re-records docs/demo.gif, the README's quickstart recording.
-# Needs vhs (brew install vhs). From the repository root: vhs docs/demo.tape
+# Needs vhs (brew install vhs) and `uv sync --locked`. From the repository root: vhs docs/demo.tape
 Output docs/demo.gif
 Set Shell bash
 Set FontSize 15
@@ -11,16 +11,16 @@ Set TypingSpeed 25ms
 Set Theme "Dracula"
 
 Hide
-Type "export VIRTUAL_ENV= PS1='$ ' && clear"
+Type "source .venv/bin/activate && export PS1='$ ' && clear"
 Enter
 Show
 
-Type "uv run pqc run engagements/lab/engagement.yaml --only code --no-model"
+Type "pqc run engagements/lab/engagement.yaml --only code --no-model"
 Enter
 Wait+Screen@60s /findings written/
 Sleep 3s
 
-Type "uv run pqc drift engagements/lab/engagement.yaml"
+Type "pqc drift engagements/lab/engagement.yaml"
 Enter
 Wait+Screen@60s /PASS/
 Sleep 3s

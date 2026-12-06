@@ -38,10 +38,14 @@ to scan the lab's sample code with the model off. This demo runs without Docker.
 
 ```bash
 uv sync --locked
-uv run pqc validate engagements/lab/engagement.yaml
-uv run pqc run engagements/lab/engagement.yaml --only code --no-model
-uv run pqc drift engagements/lab/engagement.yaml
+source .venv/bin/activate   # once per terminal; puts `pqc` on the path
+pqc validate engagements/lab/engagement.yaml
+pqc run engagements/lab/engagement.yaml --only code --no-model
+pqc drift engagements/lab/engagement.yaml
 ```
+
+Without activating the environment, put `uv run` in front of each command
+(`uv run pqc validate …`).
 
 Open `engagements/lab/out/report.md` to see the findings and coverage. The
 drift output marks the network, cluster and cloud collectors as not run.
@@ -58,8 +62,8 @@ enable the `code` and `tls` collectors, and record known owners and data
 lifetime under [`assets`](#declaring-what-the-tool-cannot-see).
 
 ```bash
-uv run pqc validate path/to/engagement.yaml
-uv run pqc run path/to/engagement.yaml --no-model
+pqc validate path/to/engagement.yaml
+pqc run path/to/engagement.yaml --no-model
 ```
 
 Review the scope printed by `validate` before running collectors. Use
@@ -105,14 +109,15 @@ The full lab uses the following tools.
 ### Full lab
 
 ```bash
-uv sync --locked
-uv run pqc validate engagements/lab/engagement.yaml
+uv sync
+source .venv/bin/activate
+pqc validate engagements/lab/engagement.yaml
 lab/up.sh
-uv run pqc run engagements/lab/engagement.yaml
-uv run pqc eval engagements/lab/engagement.yaml
-uv run pqc graph engagements/lab/engagement.yaml
-uv run pqc graph engagements/lab/engagement.yaml depends-on --asset ldap/localhost:1636/cert/0
-uv run pqc drift engagements/lab/engagement.yaml
+pqc run engagements/lab/engagement.yaml
+pqc eval engagements/lab/engagement.yaml
+pqc graph engagements/lab/engagement.yaml
+pqc graph engagements/lab/engagement.yaml depends-on --asset ldap/localhost:1636/cert/0
+pqc drift engagements/lab/engagement.yaml
 lab/down.sh
 ```
 
@@ -207,8 +212,8 @@ Three skills in `skills/` support the people doing the work:
 it is committed. `pqc drift` compares the last run with it, by finding id.
 
 ```bash
-uv run pqc run engagements/lab/engagement.yaml --only code --no-model
-uv run pqc drift engagements/lab/engagement.yaml
+pqc run engagements/lab/engagement.yaml --only code --no-model
+pqc drift engagements/lab/engagement.yaml
 ```
 
 It exits 1 when the run has a finding at quantum risk (`hndl` or `signature`)
@@ -234,7 +239,7 @@ To accept a change, update the baseline in the same pull request so the
 acceptance is visible in review:
 
 ```bash
-uv run pqc drift engagements/lab/engagement.yaml --accept
+pqc drift engagements/lab/engagement.yaml --accept
 git add engagements/lab/baseline/cbom.json
 ```
 

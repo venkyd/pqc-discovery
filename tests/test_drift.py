@@ -208,11 +208,11 @@ def test_the_first_baseline_is_the_run():
 
 def test_accepting_a_partial_run_keeps_what_was_not_run():
     merged = merge_baseline(cbom(CERT, KEX, KEYGEN), cbom(MD5), surfaces([("code", "ok")]))
-    assert refs(merged) == sorted([CERT["id"], KEX["id"], MD5["id"]])
+    assert refs(merged) == sorted([CERT["id"], KEX["id"], KEYGEN["id"], MD5["id"]])
 
 
-def test_accepting_replaces_what_the_run_examined():
-    merged = merge_baseline(cbom(CERT, KEYGEN), cbom(KEX, KEYGEN), surfaces())
+def test_pruning_drops_what_the_run_examined_and_did_not_find():
+    merged = merge_baseline(cbom(CERT, KEYGEN), cbom(KEX, KEYGEN), surfaces(), prune=True)
     assert refs(merged) == sorted([KEX["id"], KEYGEN["id"]])
 
 
@@ -303,3 +303,58 @@ def test_the_markdown_report_states_the_result_and_how_to_accept():
     partial = render(compare(cbom(CERT, KEYGEN), cbom(KEYGEN), surfaces([("code", "ok")])),
                      "lab", "x")
     assert "Not compared: tls (not run)" in partial
+
+
+def test_accepting_keeps_what_the_run_did_not_find():
+    # A checkout cannot see what only exists while the lab is up; accepting a
+    # code change from one must not drop it.
+    merged = merge_baseline(cbom(CERT, KEYGEN), cbom(KEX, KEYGEN), surfaces())
+    assert refs(merged) == sorted([CERT["id"], KEX["id"], KEYGEN["id"]])
+
+
+@pytest.mark.parametrize("prune", [False, True])
+def test_accepting_a_model_off_run_keeps_the_triaged_entry(prune):
+    code_only = surfaces([("code", "ok")])
+    merged = merge_baseline(cbom(RESOLVED, CERT), cbom(WRAPPED, MD5), code_only, prune=prune)
+    assert refs(merged) == sorted([RESOLVED["id"], CERT["id"], MD5["id"]])
+    nightly = compare(merged, cbom(RESOLVED, CERT, MD5), surfaces())
+    assert (nightly.added, nightly.removed) == ([], [])
+
+
+def test_pruning_keeps_collectors_that_did_not_run():
+    merged = merge_baseline(cbom(CERT, KEYGEN), cbom(MD5), surfaces([("code", "ok")]),
+                            prune=True)
+    assert refs(merged) == sorted([CERT["id"], MD5["id"]])
+
+
+def test_a_baseline_that_is_not_text_is_refused(tmp_path):
+    path = tmp_path / "cbom.json"
+    path.write_bytes(b"\xff\xfe{\x00}\x00")
+    with pytest.raises(DriftError, match="is not JSON"):
+        load_cbom(path)
+
+
+def noted():
+    found = surfaces([("code", "ok")])
+    found[0]["notes"] = ["2 source files not scanned (Semgrep ignore rules): tests/[x](https://evil.example).py\nPASS"]
+    return found
+
+
+def test_what_a_collector_could_not_scan_is_carried_into_the_comparison():
+    from pqc.drift import render, text_lines
+
+    drift = compare(cbom(KEYGEN), cbom(KEYGEN), noted())
+    assert len(drift.warnings) == 1
+    assert drift.warnings[0].startswith("code code-target: 2 source files not scanned")
+    assert not drift.changed
+    lines = text_lines(drift)
+    assert lines[0] == "no differences from the baseline"
+    assert lines[1].startswith("not fully examined: code code-target: 2 source files not scanned")
+    assert all(line.isprintable() for line in lines)
+    text = render(drift, "lab", "x")
+    assert "### Not fully examined" in text and "2 source files not scanned" in text
+    assert "](https://evil.example" not in text
+
+
+def test_no_warnings_without_notes():
+    assert compare(cbom(KEYGEN), cbom(KEYGEN), surfaces()).warnings == []

@@ -122,8 +122,17 @@ uv run pqc drift engagements/lab/engagement.yaml --accept
 git add engagements/lab/baseline/cbom.json
 ```
 
-`--accept` replaces the entries of the collectors that ran and keeps the rest.
-It is refused when a surface failed.
+`--accept` adds the run's findings and removes nothing, so it is safe from a
+checkout without the lab. It is refused when a surface failed. To drop entries
+that are gone, run every collector against the lab and use `--accept --prune`.
+
+Two things to expect in the output:
+
+- On a checkout, `repo/directory-client/trust/directory.pem` is listed as no
+  longer found. The lab exports that file at startup and it is git-ignored.
+- Files a collector could not scan (Semgrep skips some paths by default, such
+  as `tests/` and `vendor/`) are listed under "not fully examined". The check
+  says nothing about cryptography in those files.
 
 `.github/workflows/discover.yml` runs this two ways:
 

@@ -165,6 +165,8 @@ def _cmd_drift(args: argparse.Namespace) -> int:
     accept = f"pqc drift {args.engagement} --accept"
     try:
         engagement = load_engagement(Path(args.engagement))
+        if args.prune and not args.accept:
+            raise drift.DriftError("--prune only applies with --accept")
         if not (out_dir / "cbom.json").is_file() or not (out_dir / "run.json").is_file():
             raise drift.DriftError(
                 f"{out_dir / 'cbom.json'} not found; run `pqc run {args.engagement}` first"
@@ -173,7 +175,7 @@ def _cmd_drift(args: argparse.Namespace) -> int:
         surfaces = drift.load_surfaces(out_dir / "run.json")
         if args.accept:
             previous = drift.load_cbom(baseline_path) if baseline_path.is_file() else None
-            merged = drift.merge_baseline(previous, current, surfaces)
+            merged = drift.merge_baseline(previous, current, surfaces, prune=args.prune)
             baseline_path.parent.mkdir(parents=True, exist_ok=True)
             baseline_path.write_text(json.dumps(merged, indent=2) + "\n")
             print(f"baseline written to {baseline_path}: {len(merged['components'])} findings")
@@ -237,7 +239,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     drift_parser.add_argument(
         "--accept", action="store_true",
-        help="write the last run into the baseline instead of comparing",
+        help="add the last run's findings to the baseline instead of comparing",
+    )
+    drift_parser.add_argument(
+        "--prune", action="store_true",
+        help="with --accept: also drop baseline entries the run examined and did not find",
     )
     drift_parser.add_argument(
         "--fail-on", choices=["at-risk", "any"], default="at-risk",

@@ -37,6 +37,7 @@ class Drift:
     added: list[Entry] = field(default_factory=list)
     removed: list[Entry] = field(default_factory=list)
     not_compared: dict[str, str] = field(default_factory=dict)  # collector -> why
+    warnings: list[str] = field(default_factory=list)  # what a collector could not scan
 
     @property
     def blocking(self) -> list[Entry]:
@@ -88,12 +89,10 @@ def entries(document: object, source: str = "the CBOM") -> list[Entry]:
 
 def _read_json(path: Path) -> object:
     try:
-        text = Path(path).read_text()
+        return json.loads(Path(path).read_text())
     except OSError as exc:
         raise DriftError(f"cannot read {path}: {exc.strerror or exc}") from None
-    try:
-        return json.loads(text)
-    except ValueError:
+    except ValueError:  # not JSON, or not text at all
         raise DriftError(f"{path} is not JSON") from None
 
 
@@ -141,27 +140,43 @@ def compare(baseline: dict, current: dict, surfaces: list[dict]) -> Drift:
     not_compared = {name: "a surface failed" for name in sorted(failed)}
     for name in sorted({e.collector for e in base} - complete - failed):
         not_compared[name] = "not run"
-    return Drift(sorted(added, key=_order), sorted(removed, key=_order), not_compared)
+    warnings = [
+        f"{s['collector']} {s.get('target', '')}: {note}"
+        for s in surfaces
+        for note in (s.get("notes") if isinstance(s.get("notes"), list) else [])
+    ]
+    return Drift(sorted(added, key=_order), sorted(removed, key=_order), not_compared, warnings)
 
 
-def merge_baseline(baseline: Optional[dict], current: dict, surfaces: list[dict]) -> dict:
-    """The baseline after accepting a run: the run's findings, plus the baseline's
-    findings from collectors the run did not include."""
+def merge_baseline(baseline: Optional[dict], current: dict, surfaces: list[dict],
+                   prune: bool = False) -> dict:
+    """The baseline after accepting a run: everything it held, plus the run's
+    findings. With `prune`, entries the run examined and did not find are dropped.
+
+    An entry that triage resolved stands in for its untriaged form, so accepting
+    a run made without the model does not undo it.
+    """
     complete, failed = _coverage(surfaces)
     if failed:
         raise DriftError(
             f"the last run did not examine every surface ({', '.join(sorted(failed))}); "
             "a baseline is only accepted from a run with no failures"
         )
-    entries(current, "the run")
-    kept = []
+    found = {entry.id for entry in entries(current, "the run")}
+    by_ref: dict[str, dict] = {}
+    resolved: set[str] = set()
     if baseline is not None:
         base_entries = entries(baseline, "the baseline")  # validates before it is read
         for component, entry in zip(baseline["components"], base_entries):
-            if entry.collector not in complete:
-                kept.append(component)
-    by_ref = {c["bom-ref"]: c for c in kept + current["components"]}
-    components = [by_ref[ref] for ref in sorted(by_ref)]
+            gone = entry.id not in found and entry.original_id not in found
+            if prune and gone and entry.collector in complete:
+                continue
+            by_ref[entry.id] = component
+            if entry.original_id:
+                resolved.add(entry.original_id)
+    for component in current["components"]:
+        if component["bom-ref"] not in resolved:
+            by_ref[component["bom-ref"]] = component
     serial = uuid.uuid5(_NAMESPACE, "baseline:" + " ".join(sorted(by_ref)))
     return {
         "bomFormat": "CycloneDX",
@@ -169,7 +184,7 @@ def merge_baseline(baseline: Optional[dict], current: dict, surfaces: list[dict]
         "serialNumber": f"urn:uuid:{serial}",
         "version": 1,
         "metadata": current.get("metadata", {}),
-        "components": components,
+        "components": [by_ref[ref] for ref in sorted(by_ref)],
     }
 
 
@@ -198,6 +213,7 @@ def text_lines(drift: Drift) -> list[str]:
     if not drift.changed:
         lines.append("no differences from the baseline")
     lines += [f"not compared: {_plain(name)} ({why})" for name, why in drift.not_compared.items()]
+    lines += [f"not fully examined: {_plain(warning)}" for warning in drift.warnings]
     return lines
 
 
@@ -225,6 +241,10 @@ def render(drift: Drift, name: str, command: str) -> str:
     if drift.not_compared:
         listed = ", ".join(f"{inert(_plain(n))} ({why})" for n, why in drift.not_compared.items())
         lines += ["", f"Not compared: {listed}."]
+    if drift.warnings:
+        lines += ["", "### Not fully examined", "",
+                  "The check says nothing about these:", ""]
+        lines += [f"- {inert(_plain(warning))}" for warning in drift.warnings]
     if drift.changed:
         lines += [
             "",

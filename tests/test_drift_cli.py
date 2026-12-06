@@ -132,3 +132,27 @@ def test_another_baseline_can_be_named(tmp_path, fake, capsys):
     assert main(["drift", str(path), "--accept", "--baseline", str(other)]) == 0
     assert other.is_file() and not (tmp_path / "baseline").exists()
     assert main(["drift", str(path), "--baseline", str(other)]) == 0
+
+
+def test_accept_keeps_missing_findings_unless_pruning(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    assert main(["drift", str(path), "--accept"]) == 0
+    path = write_engagement(tmp_path, scope={"tls": ["a:1"]})
+    assert main(["run", str(path)]) == 0
+    baseline = tmp_path / "baseline" / "cbom.json"
+    assert main(["drift", str(path), "--accept"]) == 0
+    assert len(json.loads(baseline.read_text())["components"]) == 2
+    assert main(["drift", str(path), "--accept", "--prune"]) == 0
+    assert len(json.loads(baseline.read_text())["components"]) == 1
+
+
+def test_prune_needs_accept(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    assert main(["drift", str(path), "--accept"]) == 0
+    capsys.readouterr()
+    assert main(["drift", str(path), "--prune"]) == 2
+    assert "--prune only applies with --accept" in capsys.readouterr().err

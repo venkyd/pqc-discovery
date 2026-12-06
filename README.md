@@ -1,10 +1,12 @@
 # pqc-discovery
 
-PQC Discovery shows where your estate uses cryptography, which uses need
-attention first, and what evidence shows a change worked. Start with the sample
-lab, run it against one approved service, or extend coverage with a new
-collector. Each run produces an inventory, a ranked report and draft work
-items.
+`pqc-discovery` is an open-source accelerator for post-quantum cryptography
+(PQC) discovery. Start with one approved service, turn cryptographic evidence
+into a ranked migration backlog, assign owners, and compare later runs with a
+baseline. The CLI collects evidence, optional skills assist with triage and
+planning, and the blueprint guides the engagement.
+
+[See the model-off workflow](docs/design.md#model-off-workflow).
 
 **A sample finding** (from the synthetic lab; the field names are the ones the
 tool records):
@@ -26,17 +28,64 @@ with the lab running (16 findings; 15 without it). `docs/demo.tape` re-records i
 | If you are | Start with | You will be able to |
 | --- | --- | --- |
 | A security leader or buyer | The [one-page brief](blueprint/brief.md), then the [worked example](blueprint/worked-example.md) | See what a finding looks like, the decision it supports, and what an engagement delivers |
-| A security or platform engineer | The Quickstart below, then the [adoption guide](blueprint/adoption-guide.md) | Run the lab, check scope and permissions, and read coverage and drift |
-| A contributor | `docs/design.md`, then `CONTRIBUTING.md` | Add a collector that produces compatible findings and passes its tests |
+| A security or platform engineer | [Code-only quickstart](#quickstart), then [start or extend an engagement](#start-or-extend-an-engagement) | Try the sample, then plan the scope and permissions for a service |
+| A contributor | [Contributing guide](CONTRIBUTING.md), then the [design guide](docs/design.md) | Add a rule, collector or fixture that produces compatible findings |
+
+## Quickstart
+
+From the repository root, use Python 3.11+ and [uv](https://docs.astral.sh/uv/)
+to scan the lab's sample code with the model off. This demo runs without Docker.
+
+```bash
+uv sync --locked
+uv run pqc validate engagements/lab/engagement.yaml
+uv run pqc run engagements/lab/engagement.yaml --only code --no-model
+uv run pqc drift engagements/lab/engagement.yaml
+```
+
+Open `engagements/lab/out/report.md` to see the findings and coverage. The
+drift output marks the network, cluster and cloud collectors as not run.
+One sample certificate is generated when the lab starts, so this scan reports
+one finding fewer than the full lab.
+
+## Start or extend an engagement
+
+Create a private `engagement.yaml` for one approved service. Use the
+[worked example](blueprint/worked-example.md) for the file layout and the
+[adoption guide](blueprint/adoption-guide.md#read-only-credentials) for
+permissions. Put the approved repositories and TLS endpoints in `scope`,
+enable the `code` and `tls` collectors, and record known owners and data
+lifetime under [`assets`](#declaring-what-the-tool-cannot-see).
+
+```bash
+uv run pqc validate path/to/engagement.yaml
+uv run pqc run path/to/engagement.yaml --no-model
+```
+
+Review the scope printed by `validate` before running collectors. Use
+`out/run.json` and `out/report.md` beside the engagement file to review
+coverage gaps and assign a first change. Use the same approved scope and
+[closure checks](#closing-a-finding) when verifying it.
+
+| Goal | Where to start |
+| --- | --- |
+| Add an approved target to the same service | Update `scope` and `collectors` in the engagement file, record known asset facts, and run `pqc validate` again. Start a separate engagement and baseline for another service or business unit. |
+| Add a detection rule or evidence source | Add code patterns under [`rules/`](rules/) with a synthetic test. For a new surface, follow the [collector guide](CONTRIBUTING.md#adding-a-collector) and the [`pqc-add-collector` skill](skills/skills/pqc-add-collector/SKILL.md). |
+| Use or add a skill | Use [`pqc-engagement`](skills/skills/pqc-engagement/SKILL.md) to define scope and [`pqc-migration-plan`](skills/skills/pqc-migration-plan/SKILL.md) to plan the backlog. For a new plugin skill, define its inputs, scope checks and outputs in `skills/skills/<name>/SKILL.md`. |
+| Reuse assets | Reuse the [engagement kit](blueprint/engagement-kit.md), [remediation patterns](blueprint/remediation-patterns.md) and [versioned policy profiles](blueprint/adoption-guide.md#your-own-policy-profile). Keep customer evidence, commitments and the accepted baseline with that engagement. |
 
 ## Status
 
-Steps 1 to 9: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
-CBOM, graph, scoring, drift check, accepted findings, declared asset facts,
-commitments, a versioned policy), six skills, and a
-migration blueprint for small, medium and large organisations.
+The reference implementation is tested on a synthetic lab. Collectors cover
+code, TLS, LDAP, Kubernetes and AWS. The engine produces a CBOM, dependency
+graph, scores, a ranked report and drift results. It also supports accepted
+findings, declared asset facts, commitments and versioned policy profiles.
+The repo includes six skills and a migration blueprint for engagements of
+different sizes.
 
 ## Requirements
+
+The full lab uses the following tools.
 
 - Python 3.11+ and [uv](https://docs.astral.sh/uv/)
 - Docker with Compose (either the `docker compose` plugin or standalone `docker-compose`), with about 1 GB of memory free for the lab
@@ -53,25 +102,10 @@ migration blueprint for small, medium and large organisations.
   logged-in `claude` CLI. Without them, or with `--no-model`, the run still
   produces scores, the ranked report and issue drafts.
 
-## Quickstart
-
-To try it without Docker, scan only the lab's sample code:
+### Full lab
 
 ```bash
 uv sync --locked
-uv run pqc validate engagements/lab/engagement.yaml
-uv run pqc run engagements/lab/engagement.yaml --only code --no-model
-uv run pqc drift engagements/lab/engagement.yaml
-```
-
-Then open `engagements/lab/out/report.md`. The drift output lists the network,
-cluster and cloud collectors as not run. One sample certificate is generated
-when the lab starts, so this scan reports one finding fewer than the full lab.
-
-The full lab:
-
-```bash
-uv sync
 uv run pqc validate engagements/lab/engagement.yaml
 lab/up.sh
 uv run pqc run engagements/lab/engagement.yaml
@@ -335,6 +369,20 @@ uv run pytest -m model   # skill evals, call a real model
 ```
 
 ## Related work
+
+These open-source projects cover related parts of PQC discovery and
+migration.
+
+- [PostQuant](https://github.com/postquantdev/postquant) scans code and TLS,
+  grades findings, and exports CycloneDX CBOM and SARIF reports.
+- [CBOMkit](https://github.com/cbomkit/cbomkit) generates, stores and visualizes
+  cryptographic inventories and evaluates them against policies.
+- [quantum-safe](https://github.com/DrCintas/quantum-safe) is an agent skill for
+  planning, implementing and testing code-level PQC migrations.
+
+`pqc-discovery` focuses on the engagement around the inventory. It brings
+coverage gaps, declared asset context, versioned risk scoring, owner
+commitments and baseline comparison into the same workflow.
 
 The weak-cryptography and pinned-configuration checks were prompted by a
 comparison with the quantum-safe agent skill by Alvaro Cintas

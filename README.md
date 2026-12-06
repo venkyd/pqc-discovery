@@ -18,6 +18,11 @@ tool records):
 | Priority and effort | 80 of 100, medium effort |
 | What closes it | The same target is run again, the finding is gone and the drift check passes; the owner confirms that representative clients still connect |
 
+![The code-only quickstart: a scan of the lab's sample code, the drift check passing, and the top of the ranked backlog](docs/demo.gif)
+
+The recording is the code-only [Quickstart](#quickstart) on the synthetic lab,
+with the lab running (16 findings; 15 without it). `docs/demo.tape` re-records it.
+
 | If you are | Start with | You will be able to |
 | --- | --- | --- |
 | A security leader or buyer | The [one-page brief](blueprint/brief.md), then the [worked example](blueprint/worked-example.md) | See what a finding looks like, the decision it supports, and what an engagement delivers |

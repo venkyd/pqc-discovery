@@ -7,7 +7,7 @@ import pytest
 from pqc.agents import SKILLS_DIR, skill_instructions
 
 ENGINE_SKILLS = ["pqc-enrich", "pqc-report", "pqc-triage"]
-CONSULTANT_SKILLS = ["pqc-engagement", "pqc-migration-plan"]
+CONSULTANT_SKILLS = ["pqc-add-collector", "pqc-engagement", "pqc-migration-plan"]
 SKILLS = sorted(ENGINE_SKILLS + CONSULTANT_SKILLS)
 
 

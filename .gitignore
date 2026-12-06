@@ -5,4 +5,6 @@ engagements/*/out/
 *.pem
 *.key
 lab/k8s/out/
-.claude/worktrees/
+.claude/
+.superpowers/
+.DS_Store

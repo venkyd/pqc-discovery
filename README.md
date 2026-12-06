@@ -289,3 +289,22 @@ uv run pytest -m model   # skill evals, call a real model
 The weak-cryptography and pinned-configuration checks were prompted by a
 comparison with the quantum-safe agent skill by Alvaro Cintas
 (github.com/DrCintas/quantum-safe, MIT). No code or text was taken from it.
+
+## Responsible use
+
+This tool is for finding weak cryptography in systems you own or are
+authorised in writing to assess. Do not run it against anyone else's systems.
+Its output describes an estate's weaknesses: store and share it as you would
+any security finding.
+
+## Contributing
+
+See `CONTRIBUTING.md` for the rules and the workflow, `SECURITY.md` to report
+a vulnerability, and `CODE_OF_CONDUCT.md`. New here? Start with the
+[one-page brief](blueprint/brief.md) and the
+[worked example](blueprint/worked-example.md).
+
+## License
+
+MIT; see `LICENSE`. One vendored lab file is under Apache 2.0; see
+`THIRD_PARTY_NOTICES.md`.

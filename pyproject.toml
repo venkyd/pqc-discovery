@@ -22,7 +22,7 @@ dev = [
   "pytest>=8",
   "claude-agent-sdk>=0.2.190",
   "cyclonedx-python-lib[json-validation]>=8",
-  "moto[acm,ec2,elbv2,kms,sts]>=5.1",
+  "moto[acm,ec2,elbv2,kms,server,sts]>=5.1",
 ]
 
 [build-system]

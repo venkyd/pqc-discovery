@@ -8,7 +8,7 @@ tier is not an input to it.
 | | Small | Medium | Large |
 | --- | --- | --- | --- |
 | Who this is | One or a few teams, one platform | Several teams, a shared platform and a directory | Business units, several platforms, regulated parts |
-| Collectors | `code`, `tls` | `code`, `tls`, `ldap`, `k8s` | All, one engagement per unit or platform |
+| Collectors | `code`, `tls` | `code`, `tls`, `ldap`, `k8s`, `aws` | All, one engagement per unit or platform |
 | Engagement files | One | One per environment | One per business unit or platform, same policy profile |
 | Model mode | On, unless a rule forbids it | On for code; off where data rules say | Decided per engagement by data classification; expect off in regulated units |
 | Backlog owner | The engineering lead | Security architecture, with a named owner per team | A programme office; owners from CODEOWNERS or the service catalogue |

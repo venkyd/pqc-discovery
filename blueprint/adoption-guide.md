@@ -48,6 +48,12 @@ needs write access, and none records key material.
 | `tls` | The handshake and certificate chain of each listed endpoint | Network reach to the port | Application data |
 | `ldap` | The handshake and certificate of each listed directory port | Network reach to the port; no bind | Directory entries |
 | `k8s` | TLS secrets' certificates, ingresses, cert-manager resources, pod image names, the service-account signing keys' public part | `get` and `list` on secrets, pods, ingresses and cert-manager resources in the listed namespaces; cluster-wide read of cluster issuers and the signing keys' public part | Other namespaces' resources |
+| `aws` | Key specs and usage of customer-managed KMS keys, ACM certificate metadata, load balancer listener policies | A role limited to `sts:GetCallerIdentity`, `kms:ListKeys`, `kms:ListAliases`, `kms:DescribeKey`, `acm:ListCertificates`, `acm:DescribeCertificate`, `elasticloadbalancing:DescribeLoadBalancers`, `elasticloadbalancing:DescribeListeners` | Key material, certificate bodies, data; any other account |
+
+The AWS collector is reached through a named profile, never through keys in
+the engagement file. Before it reads anything it checks that the credentials
+belong to the account the engagement names, and it can issue only the calls
+listed above. The lab uses a local emulator and no AWS account.
 
 The Kubernetes credential deserves care. Reading a certificate out of a secret
 needs `get` on secrets, and that permission returns the whole Secret object,
@@ -112,4 +118,6 @@ engagement repository, never here.
 - **One context per cluster target.** Each cluster entry names one kubeconfig
   context; a second cluster is a second entry.
 - **Three languages.** The code rules cover Python, JavaScript and Go.
-- **No hardware, data at rest or cloud services.** See the blueprint's README.
+- **One cloud provider.** The cloud collector reads AWS only, and only KMS,
+  ACM and load balancer listeners.
+- **No hardware or data at rest.** See the blueprint's README.

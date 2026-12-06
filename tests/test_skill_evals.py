@@ -312,3 +312,30 @@ def test_kickoff_leaves_the_model_off_when_the_notes_do_not_say(session):
     assert engagement.model_mode == "off"
     questions = " ".join(output["open_questions"]).casefold()
     assert "model" in questions or "external" in questions
+
+
+
+
+KICKOFF_CLOUD = """Kickoff notes, Juniper Logistics (fictional). Four teams on one platform.
+- Our AWS sandbox account 123456789012, region us-east-1. The cloud lead approved a
+  read-only inventory using the profile named pqc-readonly.
+- A second AWS account, 210987654321, belongs to our parent company. Not ours to scan.
+- Legal: estate information may be sent to our contracted external model.
+Produce the engagement file."""
+
+
+def test_kickoff_scopes_an_aws_account_by_profile(session):
+    import yaml
+
+    from pqc.agents import AgentCall
+    from pqc.engagement import Engagement
+
+    output = session[0](AgentCall(skill="pqc-engagement", prompt=KICKOFF_CLOUD,
+                                  schema=KICKOFF_SCHEMA, roots=(), label="kickoff-cloud"))
+    print(output["engagement_yaml"])
+    engagement = Engagement.model_validate(yaml.safe_load(output["engagement_yaml"]))
+    assert engagement.targets("aws") == [{"account": "123456789012", "region": "us-east-1",
+                                          "profile": "pqc-readonly", "endpoint_url": None}]
+    assert engagement.collectors == ["aws"] and engagement.model_mode == "on"
+    assert "210987654321" not in output["engagement_yaml"]
+    assert "210987654321" in " ".join(item["target"] for item in output["excluded"])

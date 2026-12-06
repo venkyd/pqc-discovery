@@ -9,14 +9,15 @@ Design: `docs/superpowers/specs/2026-12-05-pqc-discovery-accelerator-design.md`
 
 ## Status
 
-Step 5 of 6: the engine (collectors, CBOM, graph, scoring, drift check), six
-skills, and a migration blueprint for small, medium and large organisations.
-An AWS collector is the remaining, optional step.
+Step 6 of 6: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
+CBOM, graph, scoring, drift check), six skills, and a migration blueprint for
+small, medium and large organisations.
 
 ## Requirements
 
 - Python 3.11+ and [uv](https://docs.astral.sh/uv/)
 - Docker with Compose (either the `docker compose` plugin or standalone `docker-compose`), with about 1 GB of memory free for the lab
+  The lab also runs an AWS emulator (moto) in a container; no AWS account is needed.
 - `kubectl`
 - OpenSSL 3.5 or later on the host (needed to see hybrid key exchange). The
   macOS system `openssl` is LibreSSL and will not work: `brew install openssl@3`
@@ -70,6 +71,7 @@ are still written), and 2 on a configuration error.
 | `localhost:8444` | Hybrid key exchange (X25519MLKEM768), ECDSA P-256 certificate |
 | `localhost:1636`, `localhost:1389` | LDAP directory over LDAPS and StartTLS, RSA-2048 certificate |
 | Kubernetes (`pqc-lab`) | RSA ingress certificate and CA, a cert-manager issuer and certificate request, the RSA service-account signing key, an image carrying OpenSSL 1.1.1 |
+| AWS emulator (`127.0.0.1:15000`) | An RSA-2048 KMS key used for encryption, an ECDSA P-256 signing key, an RSA certificate in ACM, a load balancer with one classical and one hybrid listener policy |
 
 The expected results are in `evals/ground_truth.yaml`.
 
@@ -116,7 +118,7 @@ With a cluster in scope, a run also pulls pod images from their registries. The 
 
 | Engagement | Tier | Collectors | Model |
 | --- | --- | --- | --- |
-| `engagements/lab/engagement.yaml` | small | code, tls, ldap, k8s | on |
+| `engagements/lab/engagement.yaml` | small | code, tls, ldap, k8s, aws | on |
 | `engagements/lab-perimeter/engagement.yaml` | medium | tls, ldap | off |
 
 Three skills in `skills/` support the people doing the work:
@@ -197,6 +199,11 @@ whether an endpoint faces the internet.
   the engagement file, never your current context, and issues read verbs only.
 - The lab's collector credential is a read-only service account. The cluster
   admin credential never leaves the lab containers.
+- The AWS collector checks that the credentials belong to the account named
+  in the engagement file before it reads anything, and can issue only a fixed
+  list of read-only calls, none of which returns key material.
+- The lab's AWS target is a local emulator. An emulator endpoint must be a
+  loopback address and is sent dummy credentials, never real ones.
 - cert-manager's resource definitions are vendored at a pinned version
   (`lab/k8s/vendor/`, Apache-2.0); nothing is downloaded and applied at lab start.
 - Scanned files are treated as untrusted input to the model. A skill's only

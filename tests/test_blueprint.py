@@ -229,3 +229,18 @@ def test_the_cluster_credential_is_described_as_what_it_can_read():
 )
 def test_validate_is_not_said_to_list_everything_without_the_registry_caveat(name, section):
     assert "registr" in sections(read(name))[section]
+
+
+
+
+def test_the_blueprint_describes_the_aws_collector_and_its_gaps():
+    rows = [line for line in read("discovery-guide.md").splitlines()
+            if line.startswith("| Cloud provider services")]
+    assert len(rows) == 1 and "`aws` collector" in rows[0]
+    assert "CloudFront" in rows[0] and "Classic" in rows[0]
+    credentials = sections(read("adoption-guide.md"))["Read-only credentials"]
+    row = next(line for line in credentials.splitlines() if line.startswith("| `aws`"))
+    for action in ("kms:ListKeys", "kms:DescribeKey", "acm:DescribeCertificate",
+                   "elasticloadbalancing:DescribeListeners", "sts:GetCallerIdentity"):
+        assert action in row, action
+    assert "stretch goal" not in read("discovery-guide.md")

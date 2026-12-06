@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from pqc.accept import AcceptError, first_problem, read_side_file
 from pqc.finding import Committed, Finding
+from pqc.report import backlog
 
 # The remediation patterns in blueprint/remediation-patterns.md.
 PATHS = ("tls-key-exchange", "certificate", "code-key-generation", "code-signing",
@@ -60,13 +61,16 @@ def apply(findings: list[Finding], commitments: list[Commitment], today: date,
           examined: set[str]) -> tuple[list[Finding], list[str]]:
     """Mark the committed findings. Returns the findings and notes for the report.
 
-    A finding triage renamed is matched by its original id too. A commitment is
+    A finding triage renamed is matched by its original id too. Only a finding
+    in the backlog is marked; a commitment on any other is noted. A commitment is
     overdue from the day after its date. One that matches nothing is noted only
     when its collector ran: it may simply have been fixed.
     """
     by_id = {entry.finding: entry for entry in commitments}
+    open_ids = {f.id for f in backlog(findings)}
     used: set[str] = set()
     late: list[str] = []
+    outside: list[str] = []
     out: list[Finding] = []
     for finding in findings:
         entry = by_id.get(finding.id)
@@ -76,6 +80,11 @@ def apply(findings: list[Finding], commitments: list[Commitment], today: date,
             out.append(finding)
             continue
         used.add(entry.finding)
+        if finding.id not in open_ids:
+            # Accepted, dismissed or scored zero: there is nothing left to commit to.
+            outside.append(finding.id)
+            out.append(finding)
+            continue
         overdue = entry.by < today
         if overdue:
             late.append(finding.id)
@@ -86,6 +95,8 @@ def apply(findings: list[Finding], commitments: list[Commitment], today: date,
         noun = "commitment is" if len(late) == 1 else "commitments are"
         notes.append(f"{len(late)} {noun} past {'its' if len(late) == 1 else 'their'} date: "
                      + ", ".join(late))
+    notes += [f"commitments.yaml names {found}, which is not in the backlog (accepted, "
+              "dismissed or needing no action); remove the entry" for found in outside]
     for entry in commitments:
         if entry.finding not in used and entry.finding.split(":")[0] in examined:
             notes.append(f"commitments.yaml names {entry.finding}, which this run did not "

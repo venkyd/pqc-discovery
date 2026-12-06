@@ -119,3 +119,12 @@ def test_a_finding_triage_renamed_is_committed_under_its_original_id():
     )
     out, notes = apply(findings(renamed), [commitment(record)], TODAY, {"tls"})
     assert out[0].commitment is not None and notes == []
+
+
+def test_a_commitment_on_a_finding_outside_the_backlog_is_explained_not_called_late():
+    record = {**kex(), "accepted": {"reason": "Decommissioned in March.", "by": "ops"}}
+    (finding,) = findings(record)
+    out, notes = apply([finding], [commitment(kex(), by="2020-01-01")], TODAY, {"tls"})
+    assert out[0].commitment is None
+    assert notes == [f"commitments.yaml names {finding.id}, which is not in the backlog "
+                     "(accepted, dismissed or needing no action); remove the entry"]

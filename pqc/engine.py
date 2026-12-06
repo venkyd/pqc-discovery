@@ -55,6 +55,10 @@ def _stamp(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# Source lines that mark a value a collector guessed rather than observed.
+_GUESSED = {"changeability": "changeability: a configuration file"}
+
+
 def finalize(draft: dict, collector: str, run_meta: dict, policy: Policy) -> Finding:
     crypto = dict(draft["crypto"])
     library = draft.get("library")
@@ -146,6 +150,12 @@ def run(
                     finding.enrichment.exposure = declared
                     finding.enrichment.sources.append("engagement.yaml exposure")
                 for fact, value in engagement.declared_facts(finding.asset.location).items():
+                    guess = _GUESSED.get(fact)
+                    if guess in finding.enrichment.sources:
+                        # A collector's guess from the kind of file; what the
+                        # client states is the better information.
+                        finding.enrichment.sources.remove(guess)
+                        setattr(finding.enrichment, fact, "unknown")
                     if getattr(finding.enrichment, fact) == "unknown":
                         setattr(finding.enrichment, fact, value)
                         finding.enrichment.sources.append(f"engagement.yaml assets: {fact}")

@@ -333,3 +333,14 @@ def test_declaring_facts_does_not_change_which_collector_a_finding_belongs_to(po
     result = run(declared_engagement({"tls/a:1": {"owner": "platform"}}), policy, now=NOW)
     assert [f.collector for f in result.findings] == ["fake", "fake"]
     assert all(f.id.startswith("fake:") for f in result.findings)
+
+
+def test_a_declared_changeability_replaces_the_guess_made_from_a_configuration_file(policy, fake):
+    guess = {"changeability": "configuration", "sources": ["changeability: a configuration file"]}
+    fake(make=lambda t: [draft(t, enrichment=dict(guess, sources=list(guess["sources"])))])
+    result = run(declared_engagement({"tls/a:1": {"changeability": "vendor"}}), policy, now=NOW)
+    by_name = {f.asset.name: f.enrichment for f in result.findings}
+    assert by_name["a:1"].changeability == "vendor"
+    assert by_name["a:1"].sources == ["engagement.yaml assets: changeability"]
+    assert by_name["b:2"].changeability == "configuration"
+    assert by_name["b:2"].sources == guess["sources"]

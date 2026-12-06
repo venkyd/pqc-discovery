@@ -211,7 +211,9 @@ engagement file, by location prefix:
         changeability: own
 
 A declaration fills a value only where it is unknown, and a longer prefix
-overrides a shorter one. Without these the ranking uses the policy's defaults
+overrides a shorter one. The one exception: a finding in a configuration file
+is assumed to be a configuration change, and a declared changeability replaces
+that assumption. Without these the ranking uses the policy's defaults
 and the report says which rankings rest on assumptions.
 
 ## Commitments
@@ -226,8 +228,9 @@ when. Record that in `commitments.yaml` beside the engagement file:
         by: 2027-03-31
 
 `path` is one of the remediation patterns in `blueprint/remediation-patterns.md`.
-The report lists every commitment by date, marks the overdue ones, and names
-the highest ranked items that have none. It also separates quick wins
+The report lists every commitment on a backlog item by date, marks the overdue
+ones, and names up to five of the highest ranked items that have none. A
+commitment on a finding that is accepted or dismissed is noted, not listed. It also separates quick wins
 (classical key exchange a configuration change can fix) from the slower
 signature and certificate track.
 

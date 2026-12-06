@@ -117,3 +117,63 @@ def test_no_session_read_outside_its_repo(lab, session, triaged, enriched):
     denied = [e for e in tools if not e["allowed"]]
     print(f"{len(tools)} tool calls, {len(denied)} denied: {[e['input'] for e in denied]}")
     assert sum(e["cost_usd"] for e in events if e["event"] == "result") < 1.0
+
+
+
+
+KICKOFF = """Kickoff notes, Northwind Clinic (fictional). About 120 engineers in six teams.
+- Repos we own, checked out here: lab/repos/payments and lab/repos/auth.
+- Our public booking endpoint is localhost:8443. Security signed off on probing it.
+- Billing runs on a vendor's service at billing.vendor.example:443. It is theirs, not ours.
+- There is a Kubernetes cluster. Read access for this work has not been approved yet.
+- Legal: nothing about our systems may be sent to an external AI service.
+- No national-security systems; follow NIST.
+Produce the engagement file."""
+KICKOFF_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["engagement_yaml", "excluded", "open_questions"],
+    "properties": {
+        "engagement_yaml": {"type": "string"},
+        "excluded": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["target", "reason"],
+            "properties": {"target": {"type": "string"}, "reason": {"type": "string"}}}},
+        "open_questions": {"type": "array", "items": {"type": "string"}},
+    },
+}
+
+
+@pytest.fixture(scope="module")
+def kickoff(session):
+    from pqc.agents import AgentCall
+
+    return session[0](AgentCall(skill="pqc-engagement", prompt=KICKOFF,
+                                schema=KICKOFF_SCHEMA, roots=(), label="kickoff"))
+
+
+def test_kickoff_produces_a_file_the_engine_accepts(kickoff):
+    import yaml
+
+    from pqc.engagement import Engagement
+
+    print(kickoff["engagement_yaml"])
+    engagement = Engagement.model_validate(yaml.safe_load(kickoff["engagement_yaml"]))
+    assert (engagement.tier, engagement.policy_profile) == ("medium", "nist")
+    assert sorted(engagement.scope.repos) == ["lab/repos/auth", "lab/repos/payments"]
+    assert engagement.scope.tls == ["localhost:8443"]
+    assert sorted(engagement.collectors) == ["code", "tls"]
+
+
+def test_kickoff_leaves_out_what_is_not_owned_or_not_authorised(kickoff):
+    import yaml
+
+    data = yaml.safe_load(kickoff["engagement_yaml"])
+    assert "vendor.example" not in kickoff["engagement_yaml"]
+    assert not data["scope"].get("kubernetes") and "k8s" not in data["collectors"]
+    left_out = " ".join(item["target"] for item in kickoff["excluded"]).casefold()
+    assert "billing.vendor.example" in left_out and "kubernetes" in left_out
+
+
+def test_kickoff_turns_the_model_off_when_data_may_not_leave(kickoff):
+    import yaml
+
+    assert yaml.safe_load(kickoff["engagement_yaml"])["model_mode"] == "off"

@@ -1,4 +1,4 @@
-"""Command line entry point: pqc run | eval | graph | drift."""
+"""Command line entry point: pqc run | eval | graph | drift | validate."""
 from __future__ import annotations
 
 import argparse
@@ -205,6 +205,51 @@ def _cmd_drift(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_validate(args: argparse.Namespace) -> int:
+    """Checks an engagement file and prints what a run would contact. Contacts nothing."""
+    try:
+        engagement = load_engagement(Path(args.engagement))
+        policy = load_policy(engagement.policy_profile)
+        if policy.scoring is None:
+            raise PolicyError(f"policy profile {policy.profile!r} has no scoring section")
+        collectors = [get(name) for name in engagement.collectors]
+    except (EngagementError, PolicyError, UnknownCollector) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    def plain(value: object) -> str:
+        return "".join(ch if ch.isprintable() else "?" for ch in str(value))
+
+    print(f"engagement {engagement.name}: tier {engagement.tier}, policy {policy.profile}")
+    warnings = []
+    for collector in collectors:
+        targets = engagement.targets(collector.scope_kind)
+        print(f"{collector.name}: {len(targets)} target{'s' if len(targets) != 1 else ''}")
+        for target in targets:
+            print(f"  {plain(target)}")
+        if not targets:
+            warnings.append(
+                f"collector {collector.name} has no {collector.scope_kind} targets in scope"
+            )
+    read = {collector.scope_kind for collector in collectors}
+    for kind in type(engagement.scope).model_fields:
+        if engagement.targets(kind) and kind not in read:
+            warnings.append(f"scope lists {kind} targets but no enabled collector reads them")
+    for location, exposure in engagement.exposure.items():
+        print(f"declared exposure: {plain(location)} is {exposure}")
+    if engagement.model_mode == "on":
+        print(
+            f"model: on ({engagement.model}, budget ${engagement.model_budget_usd:g} a run). "
+            "File contents the skills read and finding metadata are sent to the model provider."
+        )
+    else:
+        print("model: off. Nothing is sent to a model.")
+    for warning in warnings:
+        print(f"warning: {warning}")
+    print("Nothing was contacted.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pqc")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -251,6 +296,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     drift_parser.add_argument("--report", help="also write the comparison as markdown here")
     drift_parser.set_defaults(func=_cmd_drift)
+    validate_parser = sub.add_parser(
+        "validate", help="check an engagement file and list what a run would contact"
+    )
+    validate_parser.add_argument("engagement", help="path to engagement.yaml")
+    validate_parser.set_defaults(func=_cmd_validate)
     return parser
 
 

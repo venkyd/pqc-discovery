@@ -307,3 +307,59 @@ def test_interrupting_a_model_step_still_writes_the_outputs(tmp_path, fake, caps
     out = tmp_path / "out"
     assert (out / "findings.json").exists()
     assert "the model steps were interrupted" in (out / "report.md").read_text()
+
+
+
+
+def test_validate_lists_what_would_be_contacted_and_contacts_nothing(tmp_path, capsys):
+    seen = []
+    base.register(Fake(make=lambda t: seen.append(t) or []))
+    try:
+        path = write_engagement(tmp_path)
+        assert main(["validate", str(path)]) == 0
+    finally:
+        base.unregister("fake")
+    out = capsys.readouterr().out
+    assert "engagement lab: tier small, policy nist" in out
+    assert "fake: 2 targets" in out and "  a:1" in out and "  b:2" in out
+    assert "model: off" in out and "Nothing was contacted." in out
+    assert seen == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_validate_warns_about_scope_and_collectors_that_do_not_meet(tmp_path, fake, capsys):
+    fake()
+    repo = tmp_path / "svc"
+    repo.mkdir()
+    path = write_engagement(tmp_path, scope={"repos": [str(repo)]})
+    assert main(["validate", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "warning: collector fake has no tls targets in scope" in out
+    assert "warning: scope lists repos targets but no enabled collector reads them" in out
+
+
+def test_validate_says_what_the_model_would_receive(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path, model_mode="on", model_budget_usd=0.5)
+    assert main(["validate", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "model: on" in out and "sent to the model provider" in out and "0.5" in out
+
+
+@pytest.mark.parametrize(
+    "overrides,message",
+    [({"collectors": ["nope"]}, "unknown collector"),
+     ({"policy_profile": "absent"}, "not found"),
+     ({"tier": "huge"}, "tier")],
+)
+def test_validate_exits_2_on_a_file_that_cannot_run(tmp_path, fake, capsys, overrides, message):
+    fake()
+    assert main(["validate", str(write_engagement(tmp_path, **overrides))]) == 2
+    assert message in capsys.readouterr().err
+
+
+def test_validate_does_not_let_a_target_forge_a_line(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path, exposure={"tls/a:1\nNothing was contacted.": "internet"})
+    assert main(["validate", str(path)]) == 0
+    assert capsys.readouterr().out.splitlines().count("Nothing was contacted.") == 1

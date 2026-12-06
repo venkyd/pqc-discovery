@@ -9,10 +9,10 @@ Design: `docs/superpowers/specs/2026-12-05-pqc-discovery-accelerator-design.md`
 
 ## Status
 
-Step 3 of 6: collectors for code, TLS endpoints, LDAP and Kubernetes; a
+Step 4 of 6: collectors for code, TLS endpoints, LDAP and Kubernetes; a
 CycloneDX CBOM; a queryable graph; deterministic scoring; three guarded model
-skills (triage, enrich, report); a ranked report with issue drafts. The CI
-drift check and the migration blueprint follow.
+skills; a ranked report with issue drafts; a drift check against a committed
+baseline, run on pull requests and nightly. The migration blueprint follows.
 
 ## Requirements
 
@@ -22,6 +22,8 @@ drift check and the migration blueprint follow.
 - OpenSSL 3.5 or later on the host (needed to see hybrid key exchange). The
   macOS system `openssl` is LibreSSL and will not work: `brew install openssl@3`
   and, if it is not found automatically, set `PQC_OPENSSL` to the binary.
+- On Linux without OpenSSL 3.5, `PQC_OPENSSL="$PWD/lab/openssl-in-docker.sh"`
+  uses the lab image's OpenSSL once the lab is up.
 - Syft is used for image contents. If the `syft` binary is not installed, the
   collector runs the pinned `anchore/syft` container instead.
 - For the model steps: the Claude Agent SDK (`uv sync` installs it) and a
@@ -37,6 +39,7 @@ uv run pqc run engagements/lab/engagement.yaml
 uv run pqc eval engagements/lab/engagement.yaml
 uv run pqc graph engagements/lab/engagement.yaml
 uv run pqc graph engagements/lab/engagement.yaml depends-on --asset ldap/localhost:1636/cert/0
+uv run pqc drift engagements/lab/engagement.yaml
 lab/down.sh
 ```
 
@@ -94,6 +97,43 @@ at `model_budget_usd: 1.0`; a lab run costs a few cents.
 ```bash
 uv run pytest -m model     # skill evals against a real model
 ```
+
+## Drift check
+
+`engagements/lab/baseline/cbom.json` is the accepted state of the estate, and
+it is committed. `pqc drift` compares the last run with it, by finding id.
+
+```bash
+uv run pqc run engagements/lab/engagement.yaml --only code --no-model
+uv run pqc drift engagements/lab/engagement.yaml
+```
+
+It exits 1 when the run has a finding at quantum risk (`hndl` or `signature`)
+that the baseline does not, 0 otherwise, and 2 when it cannot compare (no run,
+no baseline, a baseline it cannot read). Other new findings and findings that
+are gone are listed and do not fail it; `--fail-on any` makes any difference
+fail. Collectors that did not run are not compared.
+
+To accept a change, update the baseline in the same pull request so the
+acceptance is visible in review:
+
+```bash
+uv run pqc drift engagements/lab/engagement.yaml --accept
+git add engagements/lab/baseline/cbom.json
+```
+
+`--accept` replaces the entries of the collectors that ran and keeps the rest.
+It is refused when a surface failed.
+
+`.github/workflows/discover.yml` runs this two ways:
+
+| Job | When | What it does |
+| --- | --- | --- |
+| `test`, `drift` | Every pull request | Unit tests; code collector on the checkout, no model, no secrets; fails on new cryptography at quantum risk |
+| `nightly` | 03:17 UTC and on demand | Starts the lab, runs every collector, and opens or updates one `needs-review` issue when anything differs from the baseline |
+
+The nightly job uses the model only if the repository has an
+`ANTHROPIC_API_KEY` secret. Without it the run uses `--no-model`.
 
 ## Graph queries
 

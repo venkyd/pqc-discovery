@@ -111,3 +111,20 @@ def test_the_seeded_high_risk_items_rank_at_the_top():
     }
     assert all(f.evidence and f.crypto.policy_rule and f.score > 0 for f in ranked)
     assert not any(f.crypto.quantum_risk in ("hybrid", "pqc", "pqc_ready") for f in ranked)
+
+
+def test_the_lab_matches_its_committed_baseline():
+    from dataclasses import asdict
+
+    from pqc.cbom import build_cbom
+    from pqc.drift import compare, load_cbom
+
+    engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
+    result = run(engagement, load_policy(engagement.policy_profile))
+    assert result.ok
+    drift = compare(
+        load_cbom(Path("engagements/lab/baseline/cbom.json")),
+        build_cbom(result.findings, result.run_id),
+        [asdict(s) for s in result.surfaces],
+    )
+    assert (drift.added, drift.removed, drift.not_compared) == ([], [], {})

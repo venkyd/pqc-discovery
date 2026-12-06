@@ -91,10 +91,9 @@ def test_what_depends_on_the_old_library(lab_graph):
     ]
 
 
-def test_owners_are_all_unknown_until_enrichment(lab_graph):
-    (row,) = graph.run_query(lab_graph, "owners-by-risk")[1]
-    assert row[0] == "unknown"
-    assert row[1] == 26
+def test_owners_are_unknown_except_where_the_engagement_declares_one(lab_graph):
+    owners = {row[0]: row[1] for row in graph.run_query(lab_graph, "owners-by-risk")[1]}
+    assert owners == {"unknown": 25, "@team-payments": 1}
 
 
 from pqc.assess import assess
@@ -106,11 +105,10 @@ def test_the_seeded_high_risk_items_rank_at_the_top():
     policy = load_policy(engagement.policy_profile)
     result = run(engagement, policy)
     ranked = backlog(assess(result.findings, engagement, policy).findings)
-    # Nine seeded items tie at the top score; the tenth is lower.
+    # Eight seeded items tie at the top score; the ninth is lower.
     top = {f.asset.location for f in ranked if f.score == 100.0}
     assert top == {
         "tls/localhost:8443/key-exchange",
-        "repo/payments/keys.py#rsa-keygen-1",
         "repo/legacy/main.go#rsa-keygen-1",
         "aws/123456789012/us-east-1/elb/shop/listener/443/key-exchange",
         "aws/123456789012/us-east-1/kms/key/bdd640fb-0667-4ad1-9c80-317fa3b1799d",
@@ -119,7 +117,7 @@ def test_the_seeded_high_risk_items_rank_at_the_top():
         "repo/legacy/deploy/nginx.conf#tls-groups-1",
         "repo/legacy/deploy/sshd_config#ssh-kex-1",
     }
-    assert {f.crypto.quantum_risk for f in ranked[:9]} == {"hndl"} and ranked[9].score < 100.0
+    assert {f.crypto.quantum_risk for f in ranked[:8]} == {"hndl"} and ranked[8].score < 100.0
     assert all(f.evidence and f.crypto.policy_rule and f.score > 0 for f in ranked)
     assert not any(f.crypto.quantum_risk in ("hybrid", "pqc", "pqc_ready") for f in ranked)
 
@@ -227,3 +225,42 @@ def test_an_accepted_finding_leaves_the_backlog_and_stays_everywhere_else(tmp_pa
     assert evaluate(marked, items).recall == evaluate(plain, items).recall == 1.0
     text = build_report(engagement, result.run_id, result.surfaces, marked, [])
     assert "## Accepted" in text and "it protects nothing" in text
+
+
+def test_the_lab_report_shows_quick_wins_commitments_and_the_signature_track():
+    from datetime import date
+
+    from pqc.accept import load_accepted
+    from pqc.commitments import load_commitments
+    from pqc.report import build_report
+
+    engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
+    policy = load_policy(engagement.policy_profile)
+    result = run(engagement, policy)
+    assert result.ok, result.surfaces
+    beside = Path("engagements/lab")
+    findings = assess(
+        result.findings, engagement, policy,
+        accepted=load_accepted(beside / "accepted.yaml"),
+        commitments=load_commitments(beside / "commitments.yaml"),
+        today=date(2026, 12, 6), examined={s.collector for s in result.surfaces},
+    ).findings
+
+    by_location = {f.asset.location: f for f in findings}
+    payments = by_location["repo/payments/keys.py#rsa-keygen-1"]
+    assert payments.enrichment.owner == "@team-payments" and payments.score == 80.0
+    assert "shelf_life_years" not in payments.score_detail.assumed
+
+    text = build_report(engagement, result.run_id, result.surfaces, findings, [])
+    quick = text.split("## Quick wins")[1].split("\n## ")[0]
+    assert {line.split("`")[1] for line in quick.splitlines() if line.startswith("- ")} == {
+        "tls/localhost:8443/key-exchange",
+        "aws/123456789012/us-east-1/elb/shop/listener/443/key-exchange",
+        "repo/legacy/deploy/nginx.conf#tls-groups-1",
+        "repo/legacy/deploy/sshd_config#ssh-kex-1",
+        "repo/legacy/Dockerfile#go-pq-off-1",
+    }
+    commitments = text.split("## Commitments")[1].split("\n## ")[0]
+    assert "2 of " in commitments and "1 is past its date." in commitments
+    assert "| 2026-11-30 | legacy maintainers | `code-key-generation` | `repo/legacy/main.go#rsa-keygen-1` |" in commitments
+    assert "## Signatures, certificates and identity" in text

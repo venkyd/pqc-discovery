@@ -75,6 +75,29 @@ line order, so a new call of the same kind added above an accepted one takes
 its number and its acceptance. When a file holds more than one finding of an
 accepted kind, the report says so; check the acceptance then.
 
+## Commitments
+
+Every backlog item the client intends to fix gets three things: an owner, a
+remediation pattern and a date. Record them in `commitments.yaml` beside the
+engagement file; the report then shows who has committed, what is overdue and
+which highly ranked items nobody owns. Review the list at every readout. An
+item nobody will own is either accepted with a reason or escalated to the
+sponsor.
+
+## Supplier register
+
+Some cryptography only a supplier can change. Ask every such supplier in
+writing, today, and keep the answers in one table:
+
+| Supplier | Product or service | What it controls | Asked on | Answer | Date promised | Next follow-up |
+| --- | --- | --- | --- | --- | --- | --- |
+| (name) | (what you buy) | (which findings) | (date) | (what they said) | (their date) | (date) |
+
+Cover network and internet providers, certificate authorities, identity
+providers, cloud providers and security vendors. The questions to ask are in
+the vendor-neutrality guide. A supplier with no date is a risk for the
+leadership brief.
+
 ## Skills
 
 | Skill | When to use it |

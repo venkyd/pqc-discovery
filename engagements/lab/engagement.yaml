@@ -29,3 +29,15 @@ collectors: [code, tls, ldap, k8s, aws]
 exposure:
   "tls/localhost:8443": internet
   "tls/localhost:8444": internet
+# What no collector can see: who owns an asset, what its data is, how long the
+# data must stay secret, and how hard the asset is to change.
+assets:
+  "repo/payments":
+    owner: "@team-payments"
+    data_class: customer
+    shelf_life_years: 7
+    changeability: own
+  "tls/localhost:8443":
+    changeability: configuration
+  "aws/123456789012/us-east-1/elb":
+    changeability: configuration

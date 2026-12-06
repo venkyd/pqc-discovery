@@ -145,10 +145,10 @@ def run(
                 if declared and finding.enrichment.exposure == "unknown":
                     finding.enrichment.exposure = declared
                     finding.enrichment.sources.append("engagement.yaml exposure")
-                for name, value in engagement.declared_facts(finding.asset.location).items():
-                    if getattr(finding.enrichment, name) == "unknown":
-                        setattr(finding.enrichment, name, value)
-                        finding.enrichment.sources.append(f"engagement.yaml assets: {name}")
+                for fact, value in engagement.declared_facts(finding.asset.location).items():
+                    if getattr(finding.enrichment, fact) == "unknown":
+                        setattr(finding.enrichment, fact, value)
+                        finding.enrichment.sources.append(f"engagement.yaml assets: {fact}")
                 result.findings.append(finding)
                 surface.findings += 1
 

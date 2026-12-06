@@ -326,3 +326,10 @@ def test_a_declared_shelf_life_and_changeability_are_not_assumed_when_scoring(po
     assert by_name["a:1"].score_detail.assumed == []
     assert by_name["a:1"].score_detail.effort == "low"
     assert set(by_name["b:2"].score_detail.assumed) >= {"changeability"}
+
+
+def test_declaring_facts_does_not_change_which_collector_a_finding_belongs_to(policy, fake):
+    fake()
+    result = run(declared_engagement({"tls/a:1": {"owner": "platform"}}), policy, now=NOW)
+    assert [f.collector for f in result.findings] == ["fake", "fake"]
+    assert all(f.id.startswith("fake:") for f in result.findings)

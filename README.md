@@ -9,8 +9,9 @@ Design: `docs/superpowers/specs/2026-12-05-pqc-discovery-accelerator-design.md`
 
 ## Status
 
-Steps 1 to 7: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
-CBOM, graph, scoring, drift check, accepted findings), six skills, and a
+Steps 1 to 8: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
+CBOM, graph, scoring, drift check, accepted findings, declared asset facts,
+commitments), six skills, and a
 migration blueprint for small, medium and large organisations.
 
 ## Requirements
@@ -195,6 +196,40 @@ An acceptance follows the finding's id. Code findings are numbered per file in
 line order, so a new call of the same kind added above an accepted one takes
 its number and its acceptance. When a file holds more than one finding of an
 accepted kind, the report says so; check the acceptance then.
+
+## Declaring what the tool cannot see
+
+No collector can see who owns an asset, what data it protects, how long that
+data must stay secret, or how hard the asset is to change. State them in the
+engagement file, by location prefix:
+
+    assets:
+      "repo/payments":
+        owner: "@team-payments"
+        data_class: customer
+        shelf_life_years: 7
+        changeability: own
+
+A declaration fills a value only where it is unknown, and a longer prefix
+overrides a shorter one. Without these the ranking uses the policy's defaults
+and the report says which rankings rest on assumptions.
+
+## Commitments
+
+A backlog item is not owned until someone says who will change it, how, and by
+when. Record that in `commitments.yaml` beside the engagement file:
+
+    commitments:
+      - finding: tls:0123456789ab
+        owner: platform team
+        path: tls-key-exchange
+        by: 2027-03-31
+
+`path` is one of the remediation patterns in `blueprint/remediation-patterns.md`.
+The report lists every commitment by date, marks the overdue ones, and names
+the highest ranked items that have none. It also separates quick wins
+(classical key exchange a configuration change can fix) from the slower
+signature and certificate track.
 
 ## Graph queries
 

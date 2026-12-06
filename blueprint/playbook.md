@@ -55,6 +55,8 @@ trusting the result.
 
 **Do:** Supply what cannot be observed. Exposure is declared in the engagement
 file, because a probe cannot tell whether an endpoint faces the internet.
+State the owner, data class, shelf life and changeability of each asset in the
+engagement file's `assets` section; a declared value replaces a policy default.
 Review the report's "Needs triage", "Resolved by triage" and "Dismissed by
 triage" sections: a model proposed those, and a person confirms them. For the
 top items, replace assumed inputs with real ones; the "Assumed" column says
@@ -69,9 +71,13 @@ which rankings rest on defaults.
 **Do:** Group the backlog by remediation pattern with the `pqc-migration-plan`
 skill. Put hybrid key exchange on exposed endpoints first, and library upgrades
 that block other work alongside it. Agree each phase with its owners. Record
+each item's owner, remediation pattern and date in `commitments.yaml`. Take the
+report's quick wins first, and plan the signature and certificate track on its
+own timeline. Record
 the accepted starting state with `pqc drift --accept` and commit the baseline.
 
-**Exit:** A phased plan that each owner has agreed, and a committed baseline.
+**Exit:** A phased plan that each owner has agreed, a commitment for every item
+in it, and a committed baseline.
 
 ### Migration order
 
@@ -92,6 +98,13 @@ high-value assets first.
 **Do:** Work the phases. After each change, run `pqc run` again and compare
 with `pqc drift`. Accept the new state into the baseline in the same pull
 request as the change, so the baseline always describes what was agreed.
+
+A change of cryptography is finished when the system still does its job. For
+each change, check four things before it is called done: the business function
+works end to end; tenants and environments are still isolated from each other;
+availability and latency are within their targets (hybrid key exchange makes
+handshakes larger); and backup, restore and rollback still work with the new
+keys and certificates.
 
 **Exit:** Each phase's findings are gone from the backlog, or accepted with a
 written reason.

@@ -112,6 +112,8 @@ engagement repository, never here.
 
 ## Known limits
 
+- **Commitments are reported, not enforced.** An overdue commitment appears in
+  the report and the run's notes; it does not fail a run or the drift check.
 - **Scanner ignores.** Semgrep skips some paths by default, and any listed in a
   `.semgrepignore` file. The run reports how many source files were not
   scanned, and the drift check lists them as not fully examined.

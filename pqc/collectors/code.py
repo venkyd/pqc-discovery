@@ -30,7 +30,9 @@ CONFIG_SUFFIXES = {".conf", ".cnf", ".yaml", ".yml", ".sh", ".service", ".toml",
 CONFIG_NAMES = {"sshd_config", "ssh_config"}
 MAX_CONFIG_FILE_BYTES = 1_000_000
 _NAME = re.compile(r"[A-Za-z0-9_.@+-]{1,60}")
-_NGINX_GROUPS = re.compile(r"^[ \t]*ssl_ecdh_curve[ \t]+([^;#\n]+);", re.M)
+# The value starts with a non-blank, so a run of blanks cannot be matched two ways.
+_NGINX_GROUPS = re.compile(r"^[ \t]*ssl_ecdh_curve[ \t]+([^;#\n \t][^;#\n]*);", re.M)
+_SSH_DIRECTORIES = {"sshd_config.d", "ssh_config.d"}
 _SSH_KEX = re.compile(r"^[ \t]*KexAlgorithms[ \t=]+([^\s#]+)", re.M | re.I)
 _GO_PQ_OFF = re.compile(r"\btlsmlkem=0\b")
 _SSH_FAMILY = (("mlkem768x25519", "X25519MLKEM768"), ("curve25519", "X25519"),
@@ -251,9 +253,26 @@ def scan_go_mod(repo: str) -> list[dict]:
     return drafts
 
 
+def _holds_secrets(path: Path) -> bool:
+    """Environment and secret files, by name. They are never opened."""
+    name = path.name.lower()
+    return name.startswith(".env") or "secret" in name or "env" in name.split(".")
+
+
 def _is_config(path: Path) -> bool:
+    if _holds_secrets(path):
+        return False
     return (path.suffix.lower() in CONFIG_SUFFIXES or path.name in CONFIG_NAMES
             or path.name.startswith("Dockerfile"))
+
+
+def _is_nginx(path: Path) -> bool:
+    return path.suffix.lower() == ".conf"
+
+
+def _is_ssh(path: Path) -> bool:
+    return path.name in CONFIG_NAMES or (
+        path.suffix.lower() == ".conf" and path.parent.name in _SSH_DIRECTORIES)
 
 
 def _ssh_algorithm(name: str) -> str:
@@ -268,16 +287,12 @@ def _pinned(names: list[str], to_algorithm) -> tuple[str, str, str]:
     """Algorithm, what to say, and confidence for a pinned list of group names.
 
     A name is used only when it is a plain token, so text from the file cannot
-    reach a finding. A hybrid group anywhere in the list decides it; failing
-    that a draft Kyber group; failing that the first entry.
+    reach a finding. The first entry decides: it is the one preferred, so a
+    hybrid group later in the list does not make the list hybrid.
     """
     if not names or len(names) > 20 or not all(_NAME.fullmatch(name) for name in names):
         return "unknown", "a list that could not be read", "low"
-    algorithms = [to_algorithm(name) for name in names]
-    chosen = algorithms[0]
-    for marker in ("kyber", "mlkem"):  # mlkem last, so it wins
-        chosen = next((a for a in algorithms if marker in a.lower()), chosen)
-    return chosen, ", ".join(names), "medium"
+    return to_algorithm(names[0]), ", ".join(names), "medium"
 
 
 def scan_config_files(repo: str) -> list[dict]:
@@ -298,12 +313,12 @@ def scan_config_files(repo: str) -> list[dict]:
         except OSError:
             continue
         hits = []  # (slug, offset, algorithm, protocol, what, confidence)
-        for match in _NGINX_GROUPS.finditer(text):
+        for match in _NGINX_GROUPS.finditer(text) if _is_nginx(path) else ():
             names = [n for n in re.split(r"[:\s]+", match.group(1).strip()) if n]
             algorithm, listed, confidence = _pinned(names, lambda name: name)
             hits.append(("tls-groups", match.start(), algorithm, "TLS",
                          f"ssl_ecdh_curve pins key exchange to {listed}", confidence))
-        for match in _SSH_KEX.finditer(text):
+        for match in _SSH_KEX.finditer(text) if _is_ssh(path) else ():
             value = match.group(1)
             if value[0] in "+-":
                 continue  # adds to or removes from the defaults: not a pinned list

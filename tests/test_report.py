@@ -258,3 +258,10 @@ def test_a_reason_cannot_add_markup_to_the_report():
 
 def test_no_accepted_section_when_nothing_is_accepted():
     assert "## Accepted" not in report(scored(kex()))
+
+
+def test_who_accepted_and_until_when_cannot_add_markup_either():
+    record = accepted_md5()
+    record["accepted"].update(by="<b>ops</b> [x](http://evil.example)", until="`2027`")
+    text = report(scored(record))
+    assert "<b>" not in text and "[x](http" not in text and "until `2027`" not in text

@@ -3,6 +3,7 @@ no action for now. The file sits beside the engagement file. An accepted
 finding stays in every output; it only leaves the backlog."""
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 from typing import Optional
@@ -11,6 +12,10 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from pqc.finding import Accepted, Finding
+
+
+MAX_FILE_BYTES = 100_000
+_NUMBERED = re.compile(r"^(.+#.+-)\d+$")
 
 
 class AcceptError(Exception):
@@ -44,9 +49,22 @@ def load_accepted(path: Path) -> list[Acceptance]:
     if not path.is_file():
         return []
     try:
-        entries = _File.model_validate(yaml.safe_load(path.read_text())).accepted
-    except (yaml.YAMLError, ValidationError, UnicodeDecodeError) as exc:
-        raise AcceptError(f"accepted.yaml at {path} is invalid: {exc}") from None
+        if path.stat().st_size > MAX_FILE_BYTES:
+            raise AcceptError(f"accepted.yaml at {path} is larger than {MAX_FILE_BYTES} bytes")
+        data = yaml.safe_load(path.read_text())
+    except (yaml.YAMLError, UnicodeDecodeError, OSError, RecursionError) as exc:
+        raise AcceptError(
+            f"accepted.yaml at {path} could not be read: {type(exc).__name__}") from None
+    if data is None or data == {"accepted": None}:
+        return []  # an empty file, or the heading with no entries under it
+    try:
+        entries = _File.model_validate(data).accepted
+    except ValidationError as exc:
+        # The input is left out of the message: it can be huge, and it is outside text.
+        first = exc.errors(include_input=False, include_url=False)[0]
+        where = ".".join(str(part) for part in first["loc"]) or "the file"
+        raise AcceptError(
+            f"accepted.yaml at {path} is invalid: {where}: {first['msg']}"[:500]) from None
     seen: set[str] = set()
     for entry in entries:
         if entry.finding in seen:
@@ -83,6 +101,18 @@ def apply(findings: list[Finding], acceptances: list[Acceptance], today: date,
         out.append(finding.model_copy(update={"accepted": Accepted(
             reason=entry.reason, by=entry.by,
             until=entry.until.isoformat() if entry.until else None)}))
+    # Code findings are numbered per file in line order, so a new call above an
+    # accepted one takes its number, and with it the acceptance.
+    for finding in out:
+        match = _NUMBERED.match(finding.asset.location) if finding.accepted else None
+        if match:
+            alike = sum(1 for other in out if other.asset.location.startswith(match.group(1)))
+            if alike > 1:
+                where = finding.asset.location.split("#")[0]
+                notes.append(
+                    f"{finding.id} is accepted and {where} now holds {alike} findings of that "
+                    "kind; they are numbered in line order, so check the acceptance still "
+                    "covers the one it was written for")
     for entry in acceptances:
         if entry.finding not in used and entry.finding.split(":")[0] in examined:
             notes.append(f"accepted.yaml names {entry.finding}, which this run did not find")

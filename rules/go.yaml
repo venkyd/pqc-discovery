@@ -55,14 +55,21 @@ rules:
     metadata:
       pqc: {slug: rc4-cipher, algorithm: RC4, function: symmetric, confidence: high}
 
-  # A curve list without the hybrid group switches off Go's default hybrid
-  # key exchange.
+  # A literal curve list with no hybrid group switches off Go's default hybrid
+  # key exchange. A nil or empty list, or one held in a variable, is not flagged.
   - id: pqc-go-tls-groups-pinned
     languages: [go]
     severity: WARNING
     message: "TLS key exchange groups pinned to classical curves"
     patterns:
-      - pattern: "tls.Config{..., CurvePreferences: $CURVES, ...}"
+      - pattern-either:
+          - pattern: "tls.Config{..., CurvePreferences: []tls.CurveID{$FIRST, ...}, ...}"
+          - pattern: "$CFG.CurvePreferences = []tls.CurveID{$FIRST, ...}"
       - pattern-not: "tls.Config{..., CurvePreferences: []tls.CurveID{..., tls.X25519MLKEM768, ...}, ...}"
+      - pattern-not: "tls.Config{..., CurvePreferences: []tls.CurveID{..., tls.SecP256r1MLKEM768, ...}, ...}"
+      - pattern-not: "tls.Config{..., CurvePreferences: []tls.CurveID{..., tls.SecP384r1MLKEM1024, ...}, ...}"
+      - pattern-not: "$CFG.CurvePreferences = []tls.CurveID{..., tls.X25519MLKEM768, ...}"
+      - pattern-not: "$CFG.CurvePreferences = []tls.CurveID{..., tls.SecP256r1MLKEM768, ...}"
+      - pattern-not: "$CFG.CurvePreferences = []tls.CurveID{..., tls.SecP384r1MLKEM1024, ...}"
     metadata:
       pqc: {slug: tls-groups-pinned, algorithm: ECDH, function: key_exchange, confidence: medium}

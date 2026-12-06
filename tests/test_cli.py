@@ -418,3 +418,32 @@ def test_a_bad_accepted_file_stops_the_run_before_anything_is_contacted(tmp_path
     monkeypatch.setattr(cli, "run", lambda *a, **k: pytest.fail("the run started"))
     assert cli.main(["run", str(tmp_path / "engagement.yaml")]) == 2
     assert "accepted.yaml" in capsys.readouterr().err
+
+
+def test_run_applies_the_accepted_file_beside_the_engagement(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    first, second = json.loads((tmp_path / "out" / "findings.json").read_text())
+    assert "## Accepted" not in (tmp_path / "out" / "report.md").read_text()
+    (tmp_path / "accepted.yaml").write_text(yaml.safe_dump({"accepted": [
+        {"finding": first["id"], "reason": "Decommissioned at the end of the year.",
+         "by": "ops"},
+        {"finding": "fake:0123456789ab", "reason": "No longer exists anywhere.", "by": "ops"},
+    ]}))
+    assert main(["run", str(path)]) == 0
+    findings = json.loads((tmp_path / "out" / "findings.json").read_text())
+    assert [f["accepted"] is not None for f in findings] == [True, False]
+    text = (tmp_path / "out" / "report.md").read_text()
+    assert "## Accepted" in text and "Decommissioned at the end of the year." in text
+    assert "accepted.yaml names fake:0123456789ab, which this run did not find" in text
+    assert len(list((tmp_path / "out" / "issues").glob("*.md"))) == 1
+
+
+def test_an_acceptance_is_not_called_missing_when_its_collector_failed(tmp_path, fake):
+    fake(fail_on="a:1")
+    fake_only = write_engagement(tmp_path, scope={"tls": ["a:1"]})
+    (tmp_path / "accepted.yaml").write_text(yaml.safe_dump({"accepted": [
+        {"finding": "fake:0123456789ab", "reason": "No longer exists anywhere.", "by": "ops"}]}))
+    assert main(["run", str(fake_only)]) == 1
+    assert "did not find" not in (tmp_path / "out" / "report.md").read_text()

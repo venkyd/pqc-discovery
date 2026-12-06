@@ -38,9 +38,9 @@ rules:
     languages: [javascript, typescript]
     severity: WARNING
     message: "MD5 hash"
-    pattern-either:
-      - pattern: $C.createHash("md5", ...)
-      - pattern: $C.createHmac("md5", ...)
+    patterns:
+      - pattern: $C.createHash("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^md5$"}
     metadata:
       pqc: {slug: md5-hash, algorithm: MD5, function: hash, confidence: medium}
 
@@ -48,9 +48,9 @@ rules:
     languages: [javascript, typescript]
     severity: WARNING
     message: "SHA-1 hash"
-    pattern-either:
-      - pattern: $C.createHash("sha1", ...)
-      - pattern: $C.createHmac("sha1", ...)
+    patterns:
+      - pattern: $C.createHash("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^sha-?1$"}
     metadata:
       pqc: {slug: sha1-hash, algorithm: SHA-1, function: hash, confidence: medium}
 
@@ -62,9 +62,25 @@ rules:
       - pattern-either:
           - pattern: $C.createCipheriv("$NAME", ...)
           - pattern: $C.createDecipheriv("$NAME", ...)
+          - pattern: $C.createCipher("$NAME", ...)
+          - pattern: $C.createDecipher("$NAME", ...)
       - metavariable-regex: {metavariable: $NAME, regex: "(?i)^aes-?128"}
     metadata:
       pqc: {slug: aes-128-cipher, algorithm: AES, function: symmetric, confidence: high}
+
+  - id: pqc-js-aes-192-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "AES with a 192-bit key [key_size=192]"
+    patterns:
+      - pattern-either:
+          - pattern: $C.createCipheriv("$NAME", ...)
+          - pattern: $C.createDecipheriv("$NAME", ...)
+          - pattern: $C.createCipher("$NAME", ...)
+          - pattern: $C.createDecipher("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^aes-?192"}
+    metadata:
+      pqc: {slug: aes-192-cipher, algorithm: AES, function: symmetric, confidence: high}
 
   - id: pqc-js-3des-cipher
     languages: [javascript, typescript]
@@ -74,9 +90,25 @@ rules:
       - pattern-either:
           - pattern: $C.createCipheriv("$NAME", ...)
           - pattern: $C.createDecipheriv("$NAME", ...)
-      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^des-ede3|^des3"}
+          - pattern: $C.createCipher("$NAME", ...)
+          - pattern: $C.createDecipher("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^(des-ede|des3)"}
     metadata:
       pqc: {slug: 3des-cipher, algorithm: 3DES, function: symmetric, confidence: high}
+
+  - id: pqc-js-des-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "DES cipher [key_size=56]"
+    patterns:
+      - pattern-either:
+          - pattern: $C.createCipheriv("$NAME", ...)
+          - pattern: $C.createDecipheriv("$NAME", ...)
+          - pattern: $C.createCipher("$NAME", ...)
+          - pattern: $C.createDecipher("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^des(-(cbc|ecb|cfb|ofb)[0-9]*)?$"}
+    metadata:
+      pqc: {slug: des-cipher, algorithm: DES, function: symmetric, confidence: high}
 
   - id: pqc-js-rc4-cipher
     languages: [javascript, typescript]
@@ -86,6 +118,8 @@ rules:
       - pattern-either:
           - pattern: $C.createCipheriv("$NAME", ...)
           - pattern: $C.createDecipheriv("$NAME", ...)
+          - pattern: $C.createCipher("$NAME", ...)
+          - pattern: $C.createDecipher("$NAME", ...)
       - metavariable-regex: {metavariable: $NAME, regex: "(?i)^rc4"}
     metadata:
       pqc: {slug: rc4-cipher, algorithm: RC4, function: symmetric, confidence: high}

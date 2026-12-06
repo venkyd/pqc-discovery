@@ -191,6 +191,11 @@ the ranked backlog and the issue drafts, and the report lists it under
 "Accepted" with the reason. After the `until` day it returns to the backlog.
 The lab accepts one finding this way, in `engagements/lab/accepted.yaml`.
 
+An acceptance follows the finding's id. Code findings are numbered per file in
+line order, so a new call of the same kind added above an accepted one takes
+its number and its acceptance. When a file holds more than one finding of an
+accepted kind, the report says so; check the acceptance then.
+
 ## Graph queries
 
 `pqc graph <engagement.yaml>` lists the saved queries:
@@ -221,8 +226,10 @@ whether an endpoint faces the internet.
 - The lab's AWS target is a local emulator. An emulator endpoint must be a
   loopback address and is sent dummy credentials, never real ones.
 - The code collector reads configuration files for three settings only
-  (nginx curve lists, SSH key-exchange lists, Go's `tlsmlkem=0`), never quotes
-  a line, and never opens environment files.
+  (nginx curve lists, SSH key-exchange lists, Go's `tlsmlkem=0`) and never
+  quotes a line. It does not open a file whose name marks it as an environment
+  or secrets file (a name starting `.env`, containing `secret`, or with `env`
+  as a dotted part).
 - cert-manager's resource definitions are vendored at a pinned version
   (`lab/k8s/vendor/`, Apache-2.0); nothing is downloaded and applied at lab start.
 - Scanned files are treated as untrusted input to the model. A skill's only

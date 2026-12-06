@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -502,7 +503,6 @@ def test_weak_hashes_broken_ciphers_and_pinned_curves_are_found_and_strong_ones_
         "a.py#3des-cipher-2": ("symmetric", "3DES", 168, "high"),
         "a.py#rc4-cipher-1": ("symmetric", "RC4", None, "high"),
         "b.js#md5-hash-1": ("hash", "MD5", None, "medium"),
-        "b.js#sha1-hash-1": ("hash", "SHA-1", None, "medium"),
         "b.js#aes-128-cipher-1": ("symmetric", "AES", 128, "high"),
         "b.js#3des-cipher-1": ("symmetric", "3DES", 168, "high"),
         "b.js#rc4-cipher-1": ("symmetric", "RC4", None, "high"),
@@ -621,3 +621,132 @@ def test_the_collector_reports_pinned_configuration(tmp_path, monkeypatch):
     monkeypatch.setattr(code, "run_semgrep", lambda target: {"results": [], "paths": {"scanned": []}})
     drafts = list(code.CodeCollector().collect([repo], lab_engagement([repo])))
     assert [d["asset"]["location"] for d in drafts] == ["repo/ops/nginx.conf#tls-groups-1"]
+
+
+# --- Review fixes -----------------------------------------------------------
+
+SPELLINGS_PY = """import hashlib
+from Crypto.Cipher import DES, DES3, ARC4
+from Crypto.Hash import MD5, SHA1, SHA256
+from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES
+
+def f(b, k):
+    hashlib.new("MD5", b)
+    hashlib.new(name="sha1")
+    hashlib.new("sha256")
+    MD5.new(b)
+    SHA1.new(b)
+    SHA256.new(b)
+    DES.new(k, DES.MODE_ECB)
+    DES3.new(k, DES3.MODE_CBC)
+    TripleDES(k)
+    ARC4.new(k)
+"""
+SPELLINGS_JS = """const crypto = require("crypto");
+crypto.createHash("MD5");
+crypto.createHash("SHA1");
+crypto.createHash("sha256");
+crypto.createHmac("sha1", key);
+crypto.createCipheriv("des-cbc", key, iv);
+crypto.createCipheriv("des-ede-cbc", key, iv);
+crypto.createCipher("aes-192-cbc", pw);
+crypto.createCipheriv("aes-256-gcm", key, iv);
+crypto.createCipheriv("AES-128-GCM", key, iv);
+"""
+CURVES_GO = """package main
+
+import "crypto/tls"
+
+func main() {
+	_ = &tls.Config{CurvePreferences: nil}
+	_ = &tls.Config{CurvePreferences: []tls.CurveID{}}
+	_ = &tls.Config{CurvePreferences: curves}
+	_ = &tls.Config{CurvePreferences: []tls.CurveID{tls.SecP256r1MLKEM768}}
+	_ = &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.X25519MLKEM768}}
+	_ = &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: []tls.CurveID{tls.X25519}}
+	cfg := &tls.Config{}
+	cfg.CurvePreferences = []tls.CurveID{tls.CurveP256}
+	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.CurveP256}
+}
+"""
+
+
+@pytest.mark.semgrep
+def test_rules_catch_common_spellings_and_leave_defaults_and_hybrid_lists_alone(tmp_path):
+    repo = tmp_path / "svc"
+    repo.mkdir()
+    (repo / "a.py").write_text(SPELLINGS_PY)
+    (repo / "b.js").write_text(SPELLINGS_JS)
+    (repo / "c.go").write_text(CURVES_GO)
+    drafts = code.parse_semgrep(code.run_semgrep(str(repo)), str(repo))
+    found = {
+        d["asset"]["location"].removeprefix("repo/svc/"):
+            (d["crypto"]["algorithm"], d["crypto"]["key_size"],
+             int(d["evidence"].split(":")[1]))
+        for d in drafts
+    }
+    assert found == {
+        "a.py#md5-hash-1": ("MD5", None, 7), "a.py#md5-hash-2": ("MD5", None, 10),
+        "a.py#sha1-hash-1": ("SHA-1", None, 8), "a.py#sha1-hash-2": ("SHA-1", None, 11),
+        "a.py#des-cipher-1": ("DES", 56, 13),
+        "a.py#3des-cipher-1": ("3DES", 168, 14), "a.py#3des-cipher-2": ("3DES", 168, 15),
+        "a.py#rc4-cipher-1": ("RC4", None, 16),
+        "b.js#md5-hash-1": ("MD5", None, 2), "b.js#sha1-hash-1": ("SHA-1", None, 3),
+        "b.js#des-cipher-1": ("DES", 56, 6), "b.js#3des-cipher-1": ("3DES", 168, 7),
+        "b.js#aes-192-cipher-1": ("AES", 192, 8), "b.js#aes-128-cipher-1": ("AES", 128, 10),
+        "c.go#tls-groups-pinned-1": ("ECDH", None, 11),
+        "c.go#tls-groups-pinned-2": ("ECDH", None, 13),
+    }
+
+
+def test_a_long_run_of_blanks_after_a_directive_does_not_stall_the_scan(tmp_path):
+    import time
+
+    repo = config_repo(tmp_path, {
+        "nginx.conf": "ssl_ecdh_curve" + " " * 300_000 + "\nssl_ecdh_curve   prime256v1 ;\n"})
+    started = time.monotonic()
+    (draft,) = code.scan_config_files(repo)
+    assert time.monotonic() - started < 5
+    assert draft["crypto"]["algorithm"] == "prime256v1"
+
+
+@pytest.mark.parametrize(
+    "name,text,algorithm",
+    [("sshd_config", "KexAlgorithms diffie-hellman-group1-sha1,mlkem768x25519-sha256", "DH"),
+     ("sshd_config", "KexAlgorithms mlkem768x25519-sha256,diffie-hellman-group1-sha1",
+      "X25519MLKEM768"),
+     ("nginx.conf", "ssl_ecdh_curve prime256v1:X25519MLKEM768;", "prime256v1"),
+     ("nginx.conf", "ssl_ecdh_curve X25519:X25519Kyber768Draft00;", "X25519")],
+)
+def test_the_first_entry_of_a_pinned_list_decides(tmp_path, name, text, algorithm):
+    (draft,) = code.scan_config_files(config_repo(tmp_path, {name: text + "\n"}))
+    assert draft["crypto"]["algorithm"] == algorithm
+    assert draft["evidence"].endswith(", ".join(re.split("[:,]", text.split()[-1].rstrip(";"))))
+
+
+def test_environment_and_secret_files_are_never_opened(tmp_path, monkeypatch):
+    names = [".env", ".env.yaml", ".env.sh", "env.yaml", "prod.env.conf", "secrets.yaml",
+             "k8s/app-secret.yml", "Secrets.toml"]
+    repo = config_repo(tmp_path, {name: "GODEBUG=tlsmlkem=0\n" for name in names})
+    opened = []
+    original = Path.read_text
+
+    def recording(self, *args, **kwargs):
+        opened.append(self.name)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", recording)
+    assert code.scan_config_files(repo) == []
+    assert opened == []
+
+
+def test_a_directive_is_read_only_from_the_kind_of_file_it_belongs_to(tmp_path):
+    repo = config_repo(tmp_path, {
+        "deploy.sh": "KEXALGORITHMS=hunter2_secret\nssl_ecdh_curve hunter2;\n",
+        "values.yaml": "KexAlgorithms: hunter2_secret\n",
+        "sshd_config.d/10-kex.conf": "KexAlgorithms curve25519-sha256\n",
+    })
+    drafts = code.scan_config_files(repo)
+    assert [d["asset"]["location"] for d in drafts] == [
+        "repo/ops/sshd_config.d/10-kex.conf#ssh-kex-1"]
+    assert "hunter2" not in str(drafts)

@@ -107,3 +107,60 @@ def test_a_finding_triage_renamed_is_accepted_under_its_original_id():
     )
     out, notes = apply(findings(renamed), [acceptance(record)], TODAY, {"code"})
     assert out[0].accepted is not None and notes == []
+
+
+# --- Review fixes -----------------------------------------------------------
+
+@pytest.mark.parametrize("text", ["", "# nothing yet\n", "accepted:\n", "accepted: []\n"])
+def test_a_file_with_no_entries_means_nothing_is_accepted(tmp_path, text):
+    assert load_accepted(write(tmp_path, text)) == []
+
+
+def test_a_file_that_cannot_be_read_or_is_absurd_is_refused_in_one_line(tmp_path):
+    import time
+
+    locked = write(tmp_path, "accepted: []\n")
+    locked.chmod(0)
+    deep = tmp_path / "deep.yaml"
+    deep.write_text("accepted: " + "[" * 5000 + "]" * 5000 + "\n")
+    bomb = tmp_path / "bomb.yaml"
+    bomb.write_text("a: &a [x, x, x, x, x, x, x, x, x]\n" + "".join(
+        f"{chr(98 + i)}: &{chr(98 + i)} [{', '.join(['*' + chr(97 + i)] * 9)}]\n"
+        for i in range(20)) + "accepted: *u\n")
+    big = tmp_path / "big.yaml"
+    big.write_text("accepted: []\n" + "#" * 200_000)
+    started = time.monotonic()
+    for path in (locked, deep, bomb, big):
+        with pytest.raises(AcceptError) as error:
+            load_accepted(path)
+        assert "accepted.yaml" in str(error.value) and len(str(error.value)) < 600
+    assert time.monotonic() - started < 10
+    locked.chmod(0o600)
+
+
+def test_an_acceptance_is_flagged_when_its_file_holds_several_findings_of_the_kind():
+    first = md5()
+    second = finding_dict(
+        collector="code", location="repo/payments/cache.py#md5-hash-2", function="hash",
+        algorithm="MD5", key_size=None, quantum_risk="weakened", policy_rule="nist/weak-hash",
+        asset_type="source_code", confidence="medium",
+    )
+    out, notes = apply(findings(first, second), [acceptance(first)], TODAY, {"code"})
+    assert [f.accepted is not None for f in sorted(out, key=lambda f: f.asset.location)] == [
+        True, False]
+    assert notes == [
+        f"{first['id']} is accepted and repo/payments/cache.py now holds 2 findings of that "
+        "kind; they are numbered in line order, so check the acceptance still covers the "
+        "one it was written for"]
+    _, quiet = apply(findings(first), [acceptance(first)], TODAY, {"code"})
+    assert quiet == []
+
+
+def test_the_labs_accepted_finding_is_the_seeded_cache_key():
+    from pathlib import Path
+
+    from pqc.finding import stable_id
+
+    (entry,) = load_accepted(Path("engagements/lab/accepted.yaml"))
+    assert entry.finding == stable_id(
+        "code", "repo/payments/cache.py#md5-hash-1", "hash", "MD5", None)

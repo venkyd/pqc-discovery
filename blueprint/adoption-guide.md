@@ -125,4 +125,11 @@ engagement repository, never here.
 - **Hash findings need a person.** A pattern cannot tell an MD5 signature from
   an MD5 cache key, so every use is reported at medium confidence. Accept the
   harmless ones with a reason; see the engagement kit.
+- **Weak-cryptography rules cover the common forms only.** Not seen: a hash
+  passed by reference (as the digest of an HMAC), HMAC with MD5 or SHA-1, the
+  Web Crypto API, and an algorithm name held in a variable.
+- **Pinned lists are judged by their first entry.** A weaker entry later in
+  an nginx or SSH list is named in the evidence and not scored. A Go curve
+  list is flagged only when written out in the code; one held in a variable
+  is not seen.
 - **No hardware or data at rest.** See the blueprint's README.

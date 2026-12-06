@@ -70,6 +70,11 @@ Record each one in `accepted.yaml` beside the engagement file:
 An accepted finding stays in the inventory and the drift baseline. It leaves
 the backlog, and the report lists it with its reason.
 
+An acceptance follows the finding's id. Code findings are numbered per file in
+line order, so a new call of the same kind added above an accepted one takes
+its number and its acceptance. When a file holds more than one finding of an
+accepted kind, the report says so; check the acceptance then.
+
 ## Skills
 
 | Skill | When to use it |

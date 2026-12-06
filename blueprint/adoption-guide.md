@@ -4,6 +4,24 @@ The lab proves the tool works on targets built for it. This guide covers what
 changes when the targets are real: who must agree, what access to ask for, the
 order to roll out in, and what to expect with the model off.
 
+## Fast start
+
+The shortest credible path, for a team that must show progress quickly.
+
+1. Scope the internet-facing endpoints and the main repositories only, and
+   get that signed.
+2. Run `pqc validate`, then `pqc run` with `--only code` and `--no-model`,
+   then the network endpoints.
+3. Read the coverage table, then run the `internet-classical-kex` query.
+4. Enable a hybrid group on those endpoints where the server library allows
+   it, and run again to confirm.
+5. Run `pqc drift --accept`, commit the baseline, and copy
+   `.github/workflows/discover.yml`.
+6. Send the supplier questions from the vendor neutrality document.
+
+Going fast, two things are still not skipped: the written authorisation and
+the coverage table.
+
 ## Authorisation
 
 Get written sign-off for every target before the first run, from the person

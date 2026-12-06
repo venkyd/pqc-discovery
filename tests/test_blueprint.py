@@ -10,7 +10,8 @@ from pqc.policy import load_policy
 
 ROOT = Path("blueprint")
 DOCS = ["README.md", "playbook.md", "tiers.md", "remediation-patterns.md",
-        "adoption-guide.md", "engagement-kit.md"]
+        "adoption-guide.md", "engagement-kit.md", "discovery-guide.md",
+        "leadership-brief.md", "vendor-neutrality.md", "risks-and-roadblocks.md"]
 PHASES = ["Scope and authorise", "Discover", "Enrich and rank", "Plan", "Migrate",
           "Keep current"]
 PATTERNS = ["tls-key-exchange", "certificate", "code-key-generation", "code-signing",
@@ -119,3 +120,52 @@ def test_no_placeholders_or_invented_clients(name):
     text = read(name)
     for word in ("TODO", "TBD", "lorem", "Acme"):
         assert word not in text
+
+
+REQUIRED_SECTIONS = {
+    "discovery-guide.md": ["What needs migrating", "Two directions",
+                           "Surfaces and collectors", "Where cryptography lives",
+                           "What every finding must carry", "Judging completeness",
+                           "Common mistakes"],
+    "leadership-brief.md": ["Why now", "Decisions only leadership can take",
+                            "What to ask for each quarter", "What to expect",
+                            "First ninety days"],
+    "vendor-neutrality.md": ["Principles", "How this repo applies them",
+                             "Where this repo is not neutral yet",
+                             "Evaluating a vendor tool", "Questions for every supplier",
+                             "Contract points", "Avoiding new lock-in"],
+    "risks-and-roadblocks.md": ["Technical issues", "Organisational roadblocks",
+                                "What the tool cannot tell you"],
+    "adoption-guide.md": ["Fast start"],
+}
+
+
+@pytest.mark.parametrize("name,titles", REQUIRED_SECTIONS.items())
+def test_required_sections_are_present(name, titles):
+    found = sections(read(name))
+    for title in titles:
+        assert title in found, (name, title)
+
+
+def test_the_playbook_states_a_migration_order():
+    text = read("playbook.md")
+    assert "### Migration order" in text
+    order = text.split("### Migration order", 1)[1]
+    for risk in ("`no_pqc_support`", "`hndl`", "`signature`"):
+        assert risk in order, risk
+    assert order.index("`no_pqc_support`") < order.index("`hndl`") < order.index("`signature`")
+
+
+def test_every_technical_issue_says_whether_the_lab_shows_it():
+    table = sections(read("risks-and-roadblocks.md"))["Technical issues"]
+    rows = [r for r in table.splitlines() if r.startswith("|") and "---" not in r][1:]
+    assert rows
+    for row in rows:
+        last = row.strip("|").split("|")[-1].strip()
+        assert last.startswith(("Yes", "Not seeded")), row
+
+
+def test_neutrality_names_its_own_dependencies():
+    body = sections(read("vendor-neutrality.md"))["Where this repo is not neutral yet"]
+    for name in ("Semgrep", "Syft", "model"):
+        assert name in body, name

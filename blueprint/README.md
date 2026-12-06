@@ -17,6 +17,19 @@ says what to do with them, and what changes with the size of the organisation.
 | [Remediation patterns](remediation-patterns.md) | For each kind of finding: the options, the interim step, the effort and how to verify |
 | [Adoption guide](adoption-guide.md) | Authorisation, read-only credentials, rollout order and running without a model |
 | [Engagement kit](engagement-kit.md) | Kickoff agenda, deliverables, readout structure and handing over the drift check |
+| [Discovery guide](discovery-guide.md) | What needs migrating, where cryptography hides, and how to judge completeness |
+| [Leadership brief](leadership-brief.md) | Why now, the decisions only leadership can take, and what to ask for each quarter |
+| [Staying vendor neutral](vendor-neutrality.md) | Principles, where this repo is not neutral, and questions for tools and suppliers |
+| [Issues and roadblocks](risks-and-roadblocks.md) | What goes wrong, technically and organisationally, and what unblocks it |
+
+## Where to start
+
+| Reader | Start with |
+| --- | --- |
+| A leader | The [leadership brief](leadership-brief.md) |
+| A consultant | The [playbook](playbook.md) and the [engagement kit](engagement-kit.md) |
+| An engineer | The [discovery guide](discovery-guide.md) and the [remediation patterns](remediation-patterns.md) |
+| Procurement | [Staying vendor neutral](vendor-neutrality.md) |
 
 ## What this does not cover
 

@@ -1,10 +1,18 @@
 # Playbook
 
-Two dates set the pace. NIST IR 8547 sets out the transition: classical
+Two dates set the pace. NIST IR 8547, final in October 2026, sets out the
+transition: classical
 public-key algorithms (RSA, elliptic-curve and Diffie-Hellman) are deprecated
 after 2030 and disallowed after 2035. The replacements are standards already:
 FIPS 203 (ML-KEM) for key establishment, FIPS 204 (ML-DSA) and FIPS 205
 (SLH-DSA) for signatures.
+
+On 2 December 2026, ONCD, NSA and CISA said in a joint statement that AI
+companies had disclosed discoveries affecting some cryptography in use. They
+assessed no immediate and widespread threat, and said industry and government
+should upgrade without delay. An NSA advisory with it told owners, operators
+and vendors of national security systems to accelerate the move to PQC
+immediately. The details are not public.
 
 Key exchange comes first. Traffic protected by a classical key exchange can be
 recorded today and decrypted once a large quantum computer exists (harvest now,
@@ -62,6 +70,18 @@ that block other work alongside it. Agree each phase with its owners. Record
 the accepted starting state with `pqc drift --accept` and commit the baseline.
 
 **Exit:** A phased plan that each owner has agreed, and a committed baseline.
+
+### Migration order
+
+The order follows the policy's risk weights. Inside each step, take the
+high-value assets first.
+
+1. `no_pqc_support`: library upgrades, because they block the rest.
+2. `hndl` on internet-exposed endpoints: enable hybrid key exchange.
+3. The remaining `hndl`.
+4. Data at rest, planned by hand because the tool does not discover it.
+5. `signature`, longest-lived certificates and keys first.
+6. Supplier-controlled items run alongside from the first day.
 
 ## 5. Migrate
 

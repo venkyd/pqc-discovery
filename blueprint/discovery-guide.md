@@ -13,12 +13,15 @@ map to it as follows.
 | --- | --- | --- |
 | `hndl` | Classical key exchange or encryption | An endpoint negotiating X25519; RSA key generation in code |
 | `signature` | Classical signing | An RSA certificate; a token signed with ES256 |
-| `weakened` | A symmetric key shorter than 256 bits, a broken cipher or a weak hash | AES-128; 3DES; RC4; MD5; SHA-1 |
+| `weakened` | A broken cipher or a weak hash | 3DES; RC4; MD5; SHA-1 |
 | `pre_standard` | A draft that came before the final PQC standards | Kyber768; the TLS group X25519Kyber768Draft00 |
 | `no_pqc_support` | A library that cannot do PQC at all | OpenSSL before 3.5; Go before 1.24 |
 
-AES at 256 bits and modern hashes are not findings. Findings classified
-`hybrid` or `pqc` score zero and need no action.
+AES is classified `adequate` at every key size: NIST places AES-128 in its
+lowest security category and does not ask for symmetric keys to be doubled. An
+organisation that requires AES-256 says so in its own policy profile (see the
+adoption guide). Findings classified `adequate`, `hybrid` or `pqc` score zero
+and need no action. Modern hashes are not findings.
 
 There are two clocks. Traffic under a classical key exchange can be recorded
 today and decrypted later, so that exposure has already begun. A signature is

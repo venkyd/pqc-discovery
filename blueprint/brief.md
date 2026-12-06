@@ -35,7 +35,7 @@ works with it off.
 
 - **Written authorisation** for every system in scope. Nothing else matters as much.
 - **Read-only credentials** for the cluster and cloud account in scope.
-- **Python 3.12 and uv.** Docker is needed only for the practice lab.
+- **Python 3.11 or later and uv.** Docker is needed only for the practice lab.
 - **A model API key**, only when the model is on.
 
 ## How to use it

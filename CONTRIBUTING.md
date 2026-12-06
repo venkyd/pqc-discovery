@@ -41,7 +41,7 @@ uv run pytest -m lab
 lab/down.sh
 ```
 
-Python 3.12 and uv are required. Docker is needed only for the lab.
+Python 3.11 or later and uv are required. Docker is needed only for the lab.
 
 ## Making a change
 

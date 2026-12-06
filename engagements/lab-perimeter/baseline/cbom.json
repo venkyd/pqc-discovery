@@ -12,7 +12,21 @@
           "version": "0.1.0"
         }
       ]
-    }
+    },
+    "properties": [
+      {
+        "name": "pqc:policy_profile",
+        "value": "nist"
+      },
+      {
+        "name": "pqc:policy_version",
+        "value": "2026-12-06"
+      },
+      {
+        "name": "pqc:policy_digest",
+        "value": "6d6c5c8ca0c8"
+      }
+    ]
   },
   "components": [
     {

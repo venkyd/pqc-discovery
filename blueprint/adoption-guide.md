@@ -80,6 +80,32 @@ libraries inside images, the collector pulls image contents from the registry.
 4. Take one engagement at a time. A second unit or platform gets its own
    engagement file, not a longer scope.
 
+## Your own policy profile
+
+The stock profile is `policy/nist.yaml`. To change a rule or a weight, copy it
+into a `policy` folder beside your engagement file, give it your own `profile`
+name and `version`, and name it as `policy_profile` in the engagement file. A
+profile beside the engagement file is found before the stock ones.
+
+To require AES-256, add this rule above the stock AES rule:
+
+    - id: house/aes-256-required
+      algorithms: [AES]
+      max_key_size: 255
+      quantum_risk: weakened
+
+Every run records the profile, its version and a digest of the file in
+`run.json`, the report and the CBOM. When a ranking moves, the drift check says
+whether the policy changed since the baseline. Change the `version` whenever
+you change the file.
+
+## Installing without a checkout
+
+The policy and scan rules ship inside the package, so the tool runs from any
+folder once installed from a wheel. Semgrep is found beside the interpreter.
+Install with the versions in this repo's lock file; a plain install takes
+Semgrep's own pins, which include two packages with published advisories.
+
 ## When the model is off
 
 With `model_mode: off`, or `--no-model`, the run is still complete.
@@ -112,6 +138,13 @@ engagement repository, never here.
 
 ## Known limits
 
+- **Listener key exchange is inferred, not observed.** An AWS listener's
+  security policy says what it offers. What clients negotiate, and what happens
+  between the load balancer and its targets, is not seen. A policy name the
+  tool does not recognise is reported as unknown.
+- **A policy file kept outside the repo must list every risk.** A profile
+  written before a risk category was added (`adequate` is the newest) is
+  refused until it gives that category a weight.
 - **Commitments are reported, not enforced.** An overdue commitment appears in
   the report and the run's notes; it does not fail a run or the drift check.
 - **Scanner ignores.** Semgrep skips some paths by default, and any listed in a

@@ -1,17 +1,34 @@
 # pqc-discovery
 
-Finds quantum-vulnerable cryptography across an estate and turns it into an
-evidence-backed inventory. Built as a reference implementation on a synthetic
-lab, and structured so the same engine runs against a client estate described
-by one engagement file.
+PQC Discovery shows where your estate uses cryptography, which uses need
+attention first, and what evidence shows a change worked. Start with the sample
+lab, run it against one approved service, or extend coverage with a new
+collector. Each run produces an inventory, a ranked report and draft work
+items.
 
-Design: `docs/design.md`
+**A sample finding** (from the synthetic lab; the field names are the ones the
+tool records):
+
+| Field | Value |
+| --- | --- |
+| Where | `repo/payments/keys.py`, RSA 2048 key generation |
+| Risk | Classical encryption: traffic recorded today can be decrypted later |
+| What it protects | Customer data that must stay confidential for 7 years (declared in the engagement file) |
+| Who can change it | `@team-payments` |
+| Priority and effort | 80 of 100, medium effort |
+| What closes it | The finding is gone on the next run, and the drift check passes |
+
+| If you are | Start with | You will be able to |
+| --- | --- | --- |
+| A security leader or buyer | The [one-page brief](blueprint/brief.md), then the [worked example](blueprint/worked-example.md) | See what a finding looks like, the decision it supports, and what an engagement delivers |
+| A security or platform engineer | The Quickstart below, then the [adoption guide](blueprint/adoption-guide.md) | Run the lab, check scope and permissions, and read coverage and drift |
+| A contributor | `docs/design.md`, then `CONTRIBUTING.md` | Add a collector that produces compatible findings and passes its tests |
 
 ## Status
 
-Steps 1 to 8: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
+Steps 1 to 9: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
 CBOM, graph, scoring, drift check, accepted findings, declared asset facts,
-commitments), six skills, and a
+commitments, a versioned policy), six skills, and a
 migration blueprint for small, medium and large organisations.
 
 ## Requirements
@@ -32,6 +49,21 @@ migration blueprint for small, medium and large organisations.
   produces scores, the ranked report and issue drafts.
 
 ## Quickstart
+
+To try it without Docker, scan only the lab's sample code:
+
+```bash
+uv sync --locked
+uv run pqc validate engagements/lab/engagement.yaml
+uv run pqc run engagements/lab/engagement.yaml --only code --no-model
+uv run pqc drift engagements/lab/engagement.yaml
+```
+
+Then open `engagements/lab/out/report.md`. The drift output lists the network,
+cluster and cloud collectors as not run. One sample certificate is generated
+when the lab starts, so this scan reports one finding fewer than the full lab.
+
+The full lab:
 
 ```bash
 uv sync

@@ -33,3 +33,59 @@ rules:
         function: signature
         confidence: medium
         algorithm_from: jwt_alg
+
+  - id: pqc-js-md5-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "MD5 hash"
+    pattern-either:
+      - pattern: $C.createHash("md5", ...)
+      - pattern: $C.createHmac("md5", ...)
+    metadata:
+      pqc: {slug: md5-hash, algorithm: MD5, function: hash, confidence: medium}
+
+  - id: pqc-js-sha1-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "SHA-1 hash"
+    pattern-either:
+      - pattern: $C.createHash("sha1", ...)
+      - pattern: $C.createHmac("sha1", ...)
+    metadata:
+      pqc: {slug: sha1-hash, algorithm: SHA-1, function: hash, confidence: medium}
+
+  - id: pqc-js-aes-128-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "AES with a 128-bit key [key_size=128]"
+    patterns:
+      - pattern-either:
+          - pattern: $C.createCipheriv("$NAME", ...)
+          - pattern: $C.createDecipheriv("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^aes-?128"}
+    metadata:
+      pqc: {slug: aes-128-cipher, algorithm: AES, function: symmetric, confidence: high}
+
+  - id: pqc-js-3des-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Triple DES cipher [key_size=168]"
+    patterns:
+      - pattern-either:
+          - pattern: $C.createCipheriv("$NAME", ...)
+          - pattern: $C.createDecipheriv("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^des-ede3|^des3"}
+    metadata:
+      pqc: {slug: 3des-cipher, algorithm: 3DES, function: symmetric, confidence: high}
+
+  - id: pqc-js-rc4-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "RC4 cipher"
+    patterns:
+      - pattern-either:
+          - pattern: $C.createCipheriv("$NAME", ...)
+          - pattern: $C.createDecipheriv("$NAME", ...)
+      - metavariable-regex: {metavariable: $NAME, regex: "(?i)^rc4"}
+    metadata:
+      pqc: {slug: rc4-cipher, algorithm: RC4, function: symmetric, confidence: high}

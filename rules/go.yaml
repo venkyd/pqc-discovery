@@ -10,3 +10,59 @@ rules:
         algorithm: RSA
         function: key_generation
         confidence: high
+
+  - id: pqc-go-md5-hash
+    languages: [go]
+    severity: WARNING
+    message: "MD5 hash"
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: md5.Sum(...)
+    metadata:
+      pqc: {slug: md5-hash, algorithm: MD5, function: hash, confidence: medium}
+
+  - id: pqc-go-sha1-hash
+    languages: [go]
+    severity: WARNING
+    message: "SHA-1 hash"
+    pattern-either:
+      - pattern: sha1.New()
+      - pattern: sha1.Sum(...)
+    metadata:
+      pqc: {slug: sha1-hash, algorithm: SHA-1, function: hash, confidence: medium}
+
+  - id: pqc-go-3des-cipher
+    languages: [go]
+    severity: WARNING
+    message: "Triple DES cipher [key_size=168]"
+    pattern: des.NewTripleDESCipher(...)
+    metadata:
+      pqc: {slug: 3des-cipher, algorithm: 3DES, function: symmetric, confidence: high}
+
+  - id: pqc-go-des-cipher
+    languages: [go]
+    severity: WARNING
+    message: "DES cipher [key_size=56]"
+    pattern: des.NewCipher(...)
+    metadata:
+      pqc: {slug: des-cipher, algorithm: DES, function: symmetric, confidence: high}
+
+  - id: pqc-go-rc4-cipher
+    languages: [go]
+    severity: WARNING
+    message: "RC4 cipher"
+    pattern: rc4.NewCipher(...)
+    metadata:
+      pqc: {slug: rc4-cipher, algorithm: RC4, function: symmetric, confidence: high}
+
+  # A curve list without the hybrid group switches off Go's default hybrid
+  # key exchange.
+  - id: pqc-go-tls-groups-pinned
+    languages: [go]
+    severity: WARNING
+    message: "TLS key exchange groups pinned to classical curves"
+    patterns:
+      - pattern: "tls.Config{..., CurvePreferences: $CURVES, ...}"
+      - pattern-not: "tls.Config{..., CurvePreferences: []tls.CurveID{..., tls.X25519MLKEM768, ...}, ...}"
+    metadata:
+      pqc: {slug: tls-groups-pinned, algorithm: ECDH, function: key_exchange, confidence: medium}

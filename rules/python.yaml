@@ -24,3 +24,51 @@ rules:
         algorithm: unknown
         function: unknown
         confidence: low
+
+  # Hash rules are medium confidence: a pattern cannot tell a signature from a
+  # cache key. A use that protects nothing is accepted with a reason.
+  - id: pqc-python-md5-hash
+    languages: [python]
+    severity: WARNING
+    message: "MD5 hash"
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.new("md5", ...)
+      - pattern: cryptography.hazmat.primitives.hashes.MD5()
+      - pattern: hashes.MD5()
+    metadata:
+      pqc: {slug: md5-hash, algorithm: MD5, function: hash, confidence: medium}
+
+  - id: pqc-python-sha1-hash
+    languages: [python]
+    severity: WARNING
+    message: "SHA-1 hash"
+    pattern-either:
+      - pattern: hashlib.sha1(...)
+      - pattern: hashlib.new("sha1", ...)
+      - pattern: cryptography.hazmat.primitives.hashes.SHA1()
+      - pattern: hashes.SHA1()
+    metadata:
+      pqc: {slug: sha1-hash, algorithm: SHA-1, function: hash, confidence: medium}
+
+  - id: pqc-python-3des-cipher
+    languages: [python]
+    severity: WARNING
+    message: "Triple DES cipher [key_size=168]"
+    pattern-either:
+      - pattern: algorithms.TripleDES(...)
+      - pattern: Crypto.Cipher.DES3.new(...)
+      - pattern: DES3.new(...)
+    metadata:
+      pqc: {slug: 3des-cipher, algorithm: 3DES, function: symmetric, confidence: high}
+
+  - id: pqc-python-rc4-cipher
+    languages: [python]
+    severity: WARNING
+    message: "RC4 cipher"
+    pattern-either:
+      - pattern: algorithms.ARC4(...)
+      - pattern: Crypto.Cipher.ARC4.new(...)
+      - pattern: ARC4.new(...)
+    metadata:
+      pqc: {slug: rc4-cipher, algorithm: RC4, function: symmetric, confidence: high}

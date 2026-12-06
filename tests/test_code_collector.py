@@ -417,3 +417,91 @@ def test_go_mod_without_a_go_directive_yields_nothing(tmp_path):
     repo.mkdir()
     (repo / "go.mod").write_text("module example.com/legacy\n")
     assert code.scan_go_mod(str(repo)) == []
+
+
+WEAK_PY = '''import hashlib
+from Crypto.Cipher import DES3, ARC4
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers import algorithms
+
+def f(b, k):
+    hashlib.md5(b).hexdigest()
+    hashlib.sha1(b)
+    hashlib.new("md5", b)
+    hashlib.sha256(b)
+    hashes.SHA1()
+    hashes.SHA256()
+    DES3.new(k, DES3.MODE_CBC)
+    ARC4.new(k)
+    algorithms.TripleDES(k)
+    algorithms.AES(k)
+'''
+WEAK_JS = '''const crypto = require("crypto");
+crypto.createHash("md5").update("x");
+crypto.createHash("sha256");
+crypto.createHmac("sha1", key);
+crypto.createCipheriv("aes-128-cbc", key, iv);
+crypto.createCipheriv("aes-256-gcm", key, iv);
+crypto.createDecipheriv("des-ede3-cbc", key, iv);
+crypto.createCipheriv("rc4", key, null);
+'''
+WEAK_GO = '''package main
+
+import (
+	"crypto/des"
+	"crypto/md5"
+	"crypto/rc4"
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/tls"
+)
+
+func main() {
+	_ = md5.Sum([]byte("x"))
+	_ = sha1.New()
+	_ = sha256.New()
+	_, _ = des.NewTripleDESCipher(nil)
+	_, _ = des.NewCipher(nil)
+	_, _ = rc4.NewCipher(nil)
+	_ = &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}
+	_ = &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519}}
+	_ = &tls.Config{MinVersion: tls.VersionTLS13}
+}
+'''
+
+
+@pytest.mark.semgrep
+def test_weak_hashes_broken_ciphers_and_pinned_curves_are_found_and_strong_ones_are_not(tmp_path):
+    repo = tmp_path / "svc"
+    repo.mkdir()
+    (repo / "a.py").write_text(WEAK_PY)
+    (repo / "b.js").write_text(WEAK_JS)
+    (repo / "c.go").write_text(WEAK_GO)
+    drafts = code.parse_semgrep(code.run_semgrep(str(repo)), str(repo))
+    found = {
+        d["asset"]["location"].removeprefix("repo/svc/"): (
+            d["crypto"]["function"], d["crypto"]["algorithm"], d["crypto"]["key_size"],
+            d["confidence"])
+        for d in drafts
+    }
+    assert found == {
+        "a.py#md5-hash-1": ("hash", "MD5", None, "medium"),
+        "a.py#md5-hash-2": ("hash", "MD5", None, "medium"),
+        "a.py#sha1-hash-1": ("hash", "SHA-1", None, "medium"),
+        "a.py#sha1-hash-2": ("hash", "SHA-1", None, "medium"),
+        "a.py#3des-cipher-1": ("symmetric", "3DES", 168, "high"),
+        "a.py#3des-cipher-2": ("symmetric", "3DES", 168, "high"),
+        "a.py#rc4-cipher-1": ("symmetric", "RC4", None, "high"),
+        "b.js#md5-hash-1": ("hash", "MD5", None, "medium"),
+        "b.js#sha1-hash-1": ("hash", "SHA-1", None, "medium"),
+        "b.js#aes-128-cipher-1": ("symmetric", "AES", 128, "high"),
+        "b.js#3des-cipher-1": ("symmetric", "3DES", 168, "high"),
+        "b.js#rc4-cipher-1": ("symmetric", "RC4", None, "high"),
+        "c.go#md5-hash-1": ("hash", "MD5", None, "medium"),
+        "c.go#sha1-hash-1": ("hash", "SHA-1", None, "medium"),
+        "c.go#3des-cipher-1": ("symmetric", "3DES", 168, "high"),
+        "c.go#des-cipher-1": ("symmetric", "DES", 56, "high"),
+        "c.go#rc4-cipher-1": ("symmetric", "RC4", None, "high"),
+        "c.go#tls-groups-pinned-1": ("key_exchange", "ECDH", None, "medium"),
+    }
+    assert all("md5(" not in d["evidence"] and "createHash" not in d["evidence"] for d in drafts)

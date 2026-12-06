@@ -6,7 +6,9 @@ import pytest
 
 from pqc.agents import SKILLS_DIR, skill_instructions
 
-SKILLS = ["pqc-enrich", "pqc-report", "pqc-triage"]
+ENGINE_SKILLS = ["pqc-enrich", "pqc-report", "pqc-triage"]
+CONSULTANT_SKILLS = ["pqc-engagement", "pqc-migration-plan"]
+SKILLS = sorted(ENGINE_SKILLS + CONSULTANT_SKILLS)
 
 
 def test_manifest_is_valid():
@@ -27,4 +29,6 @@ def test_skill_file_has_matching_front_matter_and_loads(name):
     assert re.search(r"^description: Use when ", front, re.M)
     body = skill_instructions(name)
     assert body and not body.startswith("---")
-    assert "data" in body.lower() and "never" in body.lower() or name == "pqc-report"
+    if name in ENGINE_SKILLS and name != "pqc-report":
+        assert "data" in body.lower() and "never" in body.lower()
+    assert len(body.split()) <= 500, f"{name} is {len(body.split())} words"

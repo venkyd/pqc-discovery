@@ -284,6 +284,45 @@ def acm_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
         }
 
 
+# AWS's predefined load balancer security policies, by family of name. Source:
+# "Security policies for your Application Load Balancer" and the Network Load
+# Balancer page of the same name, read 2026-12-06. A name outside these families
+# is reported as unknown rather than guessed at.
+_TLS13 = r"TLS13-1-[0-3](-(Res|Ext[0-2]))?(-FIPS)?"
+_HYBRID_POLICY = re.compile(rf"^ELBSecurityPolicy-{_TLS13}-PQ-\d{{4}}-\d{{2}}$")
+_CNSA2_POLICY = re.compile(r"^ELBSecurityPolicy-TLS13-1-[23]-CNSA2-INTEROP\d-FIPS-PQ-\d{4}-\d{2}$")
+_CLASSICAL_POLICY = re.compile(
+    r"^ELBSecurityPolicy-("
+    r"\d{4}-\d{2}"
+    r"|TLS-1-[0-2](-Ext)?-\d{4}-\d{2}"
+    r"|FS(-1-[12])?(-Res)?-\d{4}-\d{2}"
+    rf"|{_TLS13}-\d{{4}}-\d{{2}}"
+    r"|TLS13-1-[23](-Ext0)?-RFC9151(-INTEROP\d)?-FIPS-\d{4}-\d{2}"
+    r")$"
+)
+
+
+def listener_capability(policy: str) -> tuple[str, str, str]:
+    """Key exchange a listener's security policy offers: the algorithm to
+    record, how sure that is, and the words for the evidence."""
+    if _HYBRID_POLICY.match(policy):
+        # X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024, on TLS 1.3 only.
+        return (
+            "X25519MLKEM768",
+            "medium",
+            "offers hybrid ML-KEM key exchange with a classical fallback",
+        )
+    if _CNSA2_POLICY.match(policy):
+        return "ML-KEM-1024", "medium", "offers ML-KEM-1024 key exchange with a classical fallback"
+    if _CLASSICAL_POLICY.match(policy):
+        return "ECDH", "medium", "offers classical key exchange only"
+    return (
+        "unknown",
+        "low",
+        "is not a predefined policy this tool recognises, so what it offers could not be determined",
+    )
+
+
 def elb_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
     for balancer in reader.pages("elbv2", "describe_load_balancers", "LoadBalancers"):
         name = balancer["LoadBalancerName"]
@@ -295,9 +334,7 @@ def elb_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
             if item.get("Protocol") not in ("HTTPS", "TLS"):
                 continue
             policy = str(item.get("SslPolicy") or "unknown")
-            # AWS: policies with PQ in the name offer hybrid ML-KEM key
-            # exchange alongside classical; the others are classical only.
-            hybrid = "-PQ-" in policy
+            algorithm, confidence, offers = listener_capability(policy)
             draft = {
                 "asset": {
                     "type": "tls_endpoint",
@@ -307,21 +344,16 @@ def elb_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
                 },
                 "crypto": {
                     "function": "key_exchange",
-                    "algorithm": "X25519MLKEM768" if hybrid else "ECDH",
+                    "algorithm": algorithm,
                     "key_size": None,
                     "protocol": "TLS",
                 },
                 "evidence": (
                     f"listener {item['Port']} of load balancer {name} uses security policy "
-                    f"{policy}, which "
-                    + (
-                        "offers hybrid ML-KEM key exchange"
-                        if hybrid
-                        else "offers classical key exchange only"
-                    )
-                    + "; inferred from the policy, no handshake observed"
+                    f"{_text(policy)}, which {offers}; inferred from the policy, no handshake "
+                    "observed, so what clients negotiate is not known"
                 ),
-                "confidence": "medium",
+                "confidence": confidence,
                 "enrichment": {"exposure": exposure, "sources": ["exposure: load balancer scheme"]},
             }
             certificates = [

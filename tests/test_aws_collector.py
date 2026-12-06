@@ -619,3 +619,38 @@ def test_certificate_text_cannot_carry_markup_into_a_finding(cloud):
     for text in fields:
         assert not set(text) & set("\n\x1b[]()<>#`|"), text
     assert "evil.example" not in draft["evidence"]
+
+
+@pytest.mark.parametrize(
+    "policy,algorithm,confidence",
+    [
+        ("ELBSecurityPolicy-2016-08", "ECDH", "medium"),
+        ("ELBSecurityPolicy-TLS-1-2-Ext-2018-06", "ECDH", "medium"),
+        ("ELBSecurityPolicy-FS-1-2-Res-2020-10", "ECDH", "medium"),
+        ("ELBSecurityPolicy-TLS13-1-2-2021-06", "ECDH", "medium"),
+        ("ELBSecurityPolicy-TLS13-1-2-Ext1-FIPS-2023-04", "ECDH", "medium"),
+        ("ELBSecurityPolicy-TLS13-1-2-RFC9151-INTEROP1-FIPS-2023-07", "ECDH", "medium"),
+        ("ELBSecurityPolicy-TLS13-1-2-PQ-2025-09", "X25519MLKEM768", "medium"),
+        ("ELBSecurityPolicy-TLS13-1-2-Res-FIPS-PQ-2025-09", "X25519MLKEM768", "medium"),
+        ("ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07", "ML-KEM-1024", "medium"),
+        # Not a predefined policy this tool knows: say so, do not guess.
+        ("my-custom-policy", "unknown", "low"),
+        ("ELBSecurityPolicy-PQ-Future-2031-01", "unknown", "low"),
+        ("not-PQ-at-all", "unknown", "low"),
+        ("unknown", "unknown", "low"),
+        ("", "unknown", "low"),
+    ],
+)
+def test_a_listener_policy_is_looked_up_not_guessed_from_its_name(policy, algorithm, confidence):
+    found, sure, says = aws.listener_capability(policy)
+    assert (found, sure) == (algorithm, confidence)
+    assert says  # every case explains itself in the evidence
+
+
+def test_listener_evidence_says_negotiation_was_not_observed(cloud):
+    arn, _, _ = import_certificate()
+    balancer, group = load_balancer()
+    listener(balancer, group, 8443, "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09", arn)
+    (draft,) = [d for d in collect() if d["asset"]["location"].endswith("8443/key-exchange")]
+    assert "classical fallback" in draft["evidence"]
+    assert "what clients negotiate is not known" in draft["evidence"]

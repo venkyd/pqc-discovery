@@ -36,15 +36,19 @@ and its tests. The interface is in `pqc/collectors/base.py`.
    in the engagement scope; reuse an existing kind when one fits.
 5. **Leave the judgment to the engine.** A draft carries no `quantum_risk`,
    `policy_rule`, `id` or score. If the policy cannot classify the algorithm,
-   add a rule to the policy file, not a special case in the collector.
+   add a rule to the policy file, not a special case in the collector. The
+   draft's `function` says what the key is used for, and it decides the
+   risk: choose it from the use, and state the choice in the change.
 6. **Register it.** Import the module in `pqc/collectors/__init__.py` and add
    the collector to the lab engagement file.
 7. **Run it.** `uv run pqc run <engagement> --only <name> --no-model`, then
-   `uv run pqc eval <engagement>`: recall and precision stay at 100%.
+   `uv run pqc eval <engagement>`: recall and precision stay at 100%. With
+   the lab down, only your collector's row means anything.
 8. **Accept the new finding into the baseline** with `uv run pqc drift
    <engagement> --accept`, in the same change.
 9. **Run every test suite the change touches**: the unit suite always, and the
-   lab suite (`-m lab`) when the lab is up. Say plainly which you did not run.
+   lab suite (`-m lab`) when the lab is up. Tests that count collectors or
+   ground-truth items need the new numbers. Say plainly which you did not run.
 
 Keep the change to the collector, its seed, its tests and the files above.
 A change to the CI workflow or to another collector is a separate decision

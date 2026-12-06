@@ -1,0 +1,367 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:5c6dcd37-6b60-577c-bd97-1501e9580621",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "pqc-discovery",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=directory.lab",
+          "issuerName": "CN=directory.lab",
+          "notValidBefore": "2026-12-05T00:00:00Z",
+          "notValidAfter": "2036-12-02T00:00:00Z"
+        }
+      },
+      "bom-ref": "ldap:0f8fad571bea",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "ldap/localhost:1389/cert/0"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "signature"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-signature"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "ldap"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "2048"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=directory.lab",
+          "issuerName": "CN=directory.lab",
+          "notValidBefore": "2026-12-05T00:00:00Z",
+          "notValidAfter": "2036-12-02T00:00:00Z"
+        }
+      },
+      "bom-ref": "ldap:9b8ed3f765a9",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "ldap/localhost:1636/cert/0"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "signature"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-signature"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "ldap"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "2048"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "ldap:bacb7a03f361",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "ldap/localhost:1389/key-exchange"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hybrid"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/hybrid-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "ldap"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519MLKEM768"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "ldap:f420bf70b39e",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "ldap/localhost:1636/key-exchange"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hybrid"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/hybrid-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "ldap"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519MLKEM768"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "tls:3ae654fbd934",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls/localhost:8444/key-exchange"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hybrid"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/hybrid-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "tls"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519MLKEM768"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "tls:a32dd273db81",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls/localhost:8443/key-exchange"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hndl"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "tls"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=classical.lab",
+          "issuerName": "CN=classical.lab",
+          "notValidBefore": "2026-12-05T00:00:00Z",
+          "notValidAfter": "2036-12-02T00:00:00Z"
+        }
+      },
+      "bom-ref": "tls:b3667de8f97d",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls/localhost:8443/cert/0"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "signature"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-signature"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "tls"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "2048"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "ECDSA-256",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=hybrid.lab",
+          "issuerName": "CN=hybrid.lab",
+          "notValidBefore": "2026-12-05T00:00:00Z",
+          "notValidAfter": "2027-12-05T00:00:00Z"
+        }
+      },
+      "bom-ref": "tls:eb3a67eaac41",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls/localhost:8444/cert/0"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "signature"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-signature"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "tls"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "ECDSA"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "256"
+        }
+      ]
+    }
+  ]
+}

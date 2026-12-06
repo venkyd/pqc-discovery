@@ -128,3 +128,28 @@ def test_the_lab_matches_its_committed_baseline():
         [asdict(s) for s in result.surfaces],
     )
     assert (drift.added, drift.removed, drift.not_compared) == ([], [], {})
+
+
+
+
+def test_the_second_engagement_runs_on_the_same_engine():
+    from dataclasses import asdict
+
+    from pqc.cbom import build_cbom
+    from pqc.drift import compare, load_cbom
+    from pqc.scoring import rank, score_findings
+
+    engagement = load_engagement(Path("engagements/lab-perimeter/engagement.yaml"))
+    policy = load_policy(engagement.policy_profile)
+    result = run(engagement, policy)
+    assert result.ok, [s for s in result.surfaces if s.status != "ok"]
+    assert {f.collector for f in result.findings} == {"tls", "ldap"}
+    assert len(result.findings) == 8
+    top = rank(score_findings(result.findings, policy))[0]
+    assert top.asset.location == "tls/localhost:8443/key-exchange" and top.score == 100.0
+    drift = compare(
+        load_cbom(Path("engagements/lab-perimeter/baseline/cbom.json")),
+        build_cbom(result.findings, result.run_id),
+        [asdict(s) for s in result.surfaces],
+    )
+    assert (drift.added, drift.removed, drift.not_compared) == ([], [], {})

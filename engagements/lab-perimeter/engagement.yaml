@@ -1,0 +1,20 @@
+# A second engagement over the same lab, shaped differently: network
+# perimeter only (no repos, no cluster), a medium-tier organisation, and no
+# model, as for a client whose estate metadata may not leave their network.
+name: lab-perimeter
+tier: medium
+policy_profile: nist
+model_mode: "off"
+scope:
+  tls:
+    - "localhost:8443"
+    - "localhost:8444"
+  ldap:
+    - "localhost:1636"
+    - "localhost:1389"
+collectors: [tls, ldap]
+# Only the first endpoint faces the internet here; the directory is internal.
+exposure:
+  "tls/localhost:8443": internet
+  "tls/localhost:8444": internal
+  "ldap/": internal

@@ -12,6 +12,8 @@ says what to do with them, and what changes with the size of the organisation.
 
 | Document | What it gives you |
 | --- | --- |
+| [One-page brief](brief.md) | The problem, how the repo addresses it, prerequisites, phases and who adds what |
+| [Worked example](worked-example.md) | A fictional enterprise taken through the six phases, with its engagement, accepted and commitments files |
 | [Playbook](playbook.md) | The six phases, with what must be true to enter and to leave each one |
 | [Tiers](tiers.md) | What changes for a small, medium or large organisation |
 | [Remediation patterns](remediation-patterns.md) | For each kind of finding: the options, the interim step, the effort and how to verify |
@@ -26,6 +28,7 @@ says what to do with them, and what changes with the size of the organisation.
 
 | Reader | Start with |
 | --- | --- |
+| Anyone new | The [one-page brief](brief.md) |
 | A leader | The [leadership brief](leadership-brief.md) |
 | A consultant | The [playbook](playbook.md) and the [engagement kit](engagement-kit.md) |
 | An engineer | The [discovery guide](discovery-guide.md) and the [remediation patterns](remediation-patterns.md) |

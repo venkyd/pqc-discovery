@@ -11,7 +11,8 @@ from pqc.policy import load_policy
 ROOT = Path("blueprint")
 DOCS = ["README.md", "playbook.md", "tiers.md", "remediation-patterns.md",
         "adoption-guide.md", "engagement-kit.md", "discovery-guide.md",
-        "leadership-brief.md", "vendor-neutrality.md", "risks-and-roadblocks.md"]
+        "leadership-brief.md", "vendor-neutrality.md", "risks-and-roadblocks.md",
+        "brief.md", "worked-example.md"]
 PHASES = ["Scope and authorise", "Discover", "Enrich and rank", "Plan", "Migrate",
           "Keep current"]
 PATTERNS = ["tls-key-exchange", "certificate", "code-key-generation", "code-signing",
@@ -250,3 +251,28 @@ def test_a_commitment_path_is_a_remediation_pattern():
     from pqc.commitments import PATHS
 
     assert list(PATHS) == PATTERNS
+
+
+def test_the_worked_example_is_marked_fictional_and_its_files_are_valid(tmp_path, monkeypatch):
+    import yaml
+
+    from pqc.accept import _File as AcceptedFile
+    from pqc.commitments import _File as CommitmentsFile
+    from pqc.engagement import Engagement
+
+    text = read("worked-example.md")
+    assert "fictional" in text.split("##")[0] and "not from a run" in text
+    blocks = [yaml.safe_load(b) for b in re.findall(r"```yaml\n(.*?)\n```", text, re.S)]
+    by_key = {next(k for k in ("name", "accepted", "commitments") if k in b): b for b in blocks}
+    assert set(by_key) == {"name", "accepted", "commitments"}
+    # The engine requires each repository to be a directory: stand them up.
+    for repo in by_key["name"]["scope"]["repos"]:
+        (tmp_path / "work" / repo).mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "work")
+    engagement = Engagement.model_validate(by_key["name"])
+    assert engagement.tier == "medium" and engagement.assets and engagement.exposure
+    assert AcceptedFile.model_validate(by_key["accepted"]).accepted
+    assert CommitmentsFile.model_validate(by_key["commitments"]).commitments
+    # Every host in the example is under a reserved name; nothing real can be contacted.
+    assert all(host.split(":")[0].endswith(".example")
+               for host in engagement.scope.tls + engagement.scope.ldap)

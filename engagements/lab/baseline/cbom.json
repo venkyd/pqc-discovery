@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:70cf076c-f070-5309-8436-f0147a5fe497",
+  "serialNumber": "urn:uuid:66ece845-f943-5bbe-9d4e-cc96c0f8ed2f",
   "version": 1,
   "metadata": {
     "tools": {
@@ -15,6 +15,221 @@
     }
   },
   "components": [
+    {
+      "type": "cryptographic-asset",
+      "name": "ECDSA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature"
+        }
+      },
+      "bom-ref": "aws:977dcf92938b",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "aws/123456789012/us-east-1/kms/key/88bd6407-2bcf-4e01-a28d-efe39bf00273"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "signature"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-signature"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "aws"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "ECDSA"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke"
+        }
+      },
+      "bom-ref": "aws:a2c7c7cc27b3",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "aws/123456789012/us-east-1/kms/key/bdd640fb-0667-4ad1-9c80-317fa3b1799d"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hndl"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "aws"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "2048"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "aws:a715790711d8",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "aws/123456789012/us-east-1/elb/shop/listener/8443/key-exchange"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hybrid"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/hybrid-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "aws"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519MLKEM768"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=shop.aws.lab",
+          "issuerName": "shop.aws.lab",
+          "notValidBefore": "2026-12-05T00:00:00Z",
+          "notValidAfter": "2036-12-02T00:00:00Z"
+        }
+      },
+      "bom-ref": "aws:c0802a52bece",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "aws/123456789012/us-east-1/acm/certificate/43dac043-2a45-42ab-8cbf-edb0f264accc"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "signature"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-signature"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "aws"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "2048"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "ECDH",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "aws:f77b0bfaac30",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "aws/123456789012/us-east-1/elb/shop/listener/443/key-exchange"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hndl"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "aws"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "ECDH"
+        }
+      ]
+    },
     {
       "type": "cryptographic-asset",
       "name": "RSA-2048",
@@ -368,8 +583,8 @@
         "certificateProperties": {
           "subjectName": "CN=lab-ca",
           "issuerName": "CN=lab-ca",
-          "notValidBefore": "2026-12-05T00:00:00Z",
-          "notValidAfter": "2036-12-02T00:00:00Z"
+          "notValidBefore": "2026-12-06T00:00:00Z",
+          "notValidAfter": "2036-12-03T00:00:00Z"
         }
       },
       "bom-ref": "k8s:77fc9a744993",
@@ -586,8 +801,8 @@
         "certificateProperties": {
           "subjectName": "CN=shop.lab",
           "issuerName": "CN=lab-ca",
-          "notValidBefore": "2026-12-05T00:00:00Z",
-          "notValidAfter": "2036-12-02T00:00:00Z"
+          "notValidBefore": "2026-12-06T00:00:00Z",
+          "notValidAfter": "2036-12-03T00:00:00Z"
         }
       },
       "bom-ref": "k8s:f88272d9f6ab",

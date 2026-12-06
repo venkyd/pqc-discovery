@@ -155,3 +155,37 @@ items:
     location: image/alpine:3.14/library/libssl1.1
     algorithm: OpenSSL
     quantum_risk: no_pqc_support
+
+  # The AWS emulator. Its ids are fixed by the seed in lab/aws/seed.py.
+  - id: gt-aws-kms-wrapping-key
+    collector: aws
+    location: aws/123456789012/us-east-1/kms/key/bdd640fb-0667-4ad1-9c80-317fa3b1799d
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: hndl
+
+  - id: gt-aws-kms-signing-key
+    collector: aws
+    location: aws/123456789012/us-east-1/kms/key/88bd6407-2bcf-4e01-a28d-efe39bf00273
+    algorithm: ECDSA
+    key_size: 256
+    quantum_risk: signature
+
+  - id: gt-aws-acm-certificate
+    collector: aws
+    location: aws/123456789012/us-east-1/acm/certificate/43dac043-2a45-42ab-8cbf-edb0f264accc
+    algorithm: RSA
+    key_size: 2048
+    quantum_risk: signature
+
+  - id: gt-aws-listener-classical
+    collector: aws
+    location: aws/123456789012/us-east-1/elb/shop/listener/443/key-exchange
+    algorithm: ECDH
+    quantum_risk: hndl
+
+  - id: gt-aws-listener-hybrid
+    collector: aws
+    location: aws/123456789012/us-east-1/elb/shop/listener/8443/key-exchange
+    algorithm: X25519MLKEM768
+    quantum_risk: hybrid

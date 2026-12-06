@@ -35,6 +35,17 @@ services:
       timeout: 5s
       retries: 15
 
+  # AWS emulator (moto). It holds no real resources and needs no credentials.
+  aws:
+    image: motoserver/moto:5.2.6
+    ports:
+      - "127.0.0.1:15000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/moto-api/')"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   # Single-node Kubernetes. The admin kubeconfig stays on the shared volume,
   # which only the seed container mounts.
   k3s:

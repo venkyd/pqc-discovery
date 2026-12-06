@@ -49,7 +49,10 @@ def locations(path, name, asset=None):
 
 
 def test_internet_exposed_classical_key_exchange(lab_graph):
-    assert locations(lab_graph, "internet-classical-kex") == ["tls/localhost:8443/key-exchange"]
+    assert locations(lab_graph, "internet-classical-kex") == [
+        "aws/123456789012/us-east-1/elb/shop/listener/443/key-exchange",
+        "tls/localhost:8443/key-exchange",
+    ]
 
 
 def test_long_lived_classical_certificates_span_every_environment(lab_graph):
@@ -60,6 +63,7 @@ def test_long_lived_classical_certificates_span_every_environment(lab_graph):
         "k8s/pqc-lab/ns/shop/secret/shop-tls/cert/0",
         "k8s/pqc-lab/ns/cert-manager/secret/lab-ca-keypair/cert/0",
         "repo/directory-client/trust/directory.pem#cert-0",
+        "aws/123456789012/us-east-1/acm/certificate/43dac043-2a45-42ab-8cbf-edb0f264accc",
     }
 
 
@@ -90,7 +94,7 @@ def test_what_depends_on_the_old_library(lab_graph):
 def test_owners_are_all_unknown_until_enrichment(lab_graph):
     (row,) = graph.run_query(lab_graph, "owners-by-risk")[1]
     assert row[0] == "unknown"
-    assert row[1] == 18
+    assert row[1] == 22
 
 
 from pqc.assess import assess
@@ -102,13 +106,16 @@ def test_the_seeded_high_risk_items_rank_at_the_top():
     policy = load_policy(engagement.policy_profile)
     result = run(engagement, policy)
     ranked = backlog(assess(result.findings, engagement, policy).findings)
-    assert ranked[0].asset.location == "tls/localhost:8443/key-exchange"
-    assert {f.crypto.quantum_risk for f in ranked[:3]} == {"hndl"}
-    assert {f.asset.location for f in ranked[:3]} == {
+    # Five seeded items tie at the top score; the sixth is lower.
+    assert {f.crypto.quantum_risk for f in ranked[:5]} == {"hndl"}
+    assert {f.asset.location for f in ranked[:5]} == {
         "tls/localhost:8443/key-exchange",
         "repo/payments/keys.py#rsa-keygen-1",
         "repo/legacy/main.go#rsa-keygen-1",
+        "aws/123456789012/us-east-1/elb/shop/listener/443/key-exchange",
+        "aws/123456789012/us-east-1/kms/key/bdd640fb-0667-4ad1-9c80-317fa3b1799d",
     }
+    assert {f.score for f in ranked[:5]} == {100.0} and ranked[5].score < 100.0
     assert all(f.evidence and f.crypto.policy_rule and f.score > 0 for f in ranked)
     assert not any(f.crypto.quantum_risk in ("hybrid", "pqc", "pqc_ready") for f in ranked)
 
@@ -153,3 +160,36 @@ def test_the_second_engagement_runs_on_the_same_engine():
         [asdict(s) for s in result.surfaces],
     )
     assert (drift.added, drift.removed, drift.not_compared) == ([], [], {})
+
+
+AWS_PREFIX = "aws/123456789012/us-east-1"
+
+
+def test_aws_findings_join_the_same_graph_report_and_cbom(tmp_path):
+    from pqc.cbom import build_cbom
+    from pqc.report import build_report
+    from pqc.scoring import rank, score_findings
+
+    engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
+    policy = load_policy(engagement.policy_profile)
+    result = run(engagement, policy, only=["aws"])
+    assert result.ok, result.surfaces
+    kinds = sorted(f.asset.location.removeprefix(AWS_PREFIX + "/").split("/")[0]
+                   for f in result.findings)
+    assert kinds == ["acm", "elb", "elb", "kms", "kms"]
+    scored = rank(score_findings(result.findings, policy))
+    classical = f"{AWS_PREFIX}/elb/shop/listener/443/key-exchange"
+    assert scored[0].asset.location == classical and scored[0].score == 100.0
+    assert "exposure" not in scored[0].score_detail.assumed
+
+    db = tmp_path / "graph.db"
+    graph.build(scored, db)
+    assert locations(db, "internet-classical-kex") == [classical]
+    certificate = next(f.asset.location for f in scored if "/acm/" in f.asset.location)
+    assert classical in locations(db, "depends-on", certificate)
+    assert certificate in locations(db, "long-lived-classical-certs")
+
+    assert len(build_cbom(scored, result.run_id)["components"]) == 5
+    text = build_report(engagement, result.run_id, result.surfaces, scored, [])
+    assert "elb/shop/listener/443/key-exchange" in text
+

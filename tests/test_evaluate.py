@@ -109,10 +109,10 @@ def test_no_findings_is_zero_recall_not_a_crash():
 
 def test_ground_truth_file_loads_and_is_well_formed():
     items = load_ground_truth(Path("evals/ground_truth.yaml"))
-    assert len(items) == 22
-    assert len({i["id"] for i in items}) == 22
-    assert len({(i["collector"], i["location"]) for i in items}) == 22
-    assert {i["collector"] for i in items} == {"code", "tls", "ldap", "k8s"}
+    assert len(items) == 27
+    assert len({i["id"] for i in items}) == 27
+    assert len({(i["collector"], i["location"]) for i in items}) == 27
+    assert {i["collector"] for i in items} == {"code", "tls", "ldap", "k8s", "aws"}
     assert sum(1 for i in items if i.get("requires_triage")) == 1
     for item in items:
         assert item.get("requires_triage") or "algorithm" in item

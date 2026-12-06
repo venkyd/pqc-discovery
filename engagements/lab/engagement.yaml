@@ -19,7 +19,12 @@ scope:
     - kubeconfig: lab/k8s/out/readonly.kubeconfig
       context: pqc-lab
       namespaces: [shop, cert-manager]
-collectors: [code, tls, ldap, k8s]
+  # A local AWS emulator. No AWS account or credentials are involved.
+  aws:
+    - account: "123456789012"
+      region: us-east-1
+      endpoint_url: "http://127.0.0.1:15000"
+collectors: [code, tls, ldap, k8s, aws]
 # What a probe cannot see: these two endpoints stand in for internet-facing services.
 exposure:
   "tls/localhost:8443": internet

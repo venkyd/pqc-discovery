@@ -14,4 +14,7 @@ mkdir -p "$here/k8s/out"
 umask 077
 "$here/compose.sh" --profile seed run --rm -T k8s-seed > "$here/k8s/out/readonly.kubeconfig"
 
+# Seed the AWS emulator (a fixed random seed keeps resource ids stable).
+(cd "$here/.." && VIRTUAL_ENV= uv run python lab/aws/seed.py)
+
 "$here/compose.sh" ps

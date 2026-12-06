@@ -190,3 +190,27 @@ def test_the_schema_has_no_field_the_model_must_not_set():
     for field in SCHEMA["properties"].values():
         assert set(field["properties"]) == {"value", "source"}
         assert field["additionalProperties"] is False
+
+
+@pytest.mark.parametrize(
+    "owner",
+    ["[platform team](https://evil.example/x)", "<b>team</b>", "team `x`", "team*payments*",
+     "see https://evil.example"],
+)
+def test_an_owner_with_markup_or_a_link_is_dropped(repos, owner):
+    (repos / "payments" / "README.md").write_text(f"Maintained by {owner}\n")
+    accepted, dropped = accept(answer(owner=(owner, "README.md")), (repos / "payments").resolve())
+    assert "owner" not in accepted
+    assert dropped == ["owner is not a plain name"]
+
+
+def test_an_unreadable_cited_file_drops_the_field(repos, monkeypatch):
+    from pathlib import Path
+
+    def refuse(self, *args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "read_text", refuse)
+    accepted, dropped = accept(answer(), (repos / "payments").resolve())
+    assert "owner" not in accepted
+    assert dropped == ["owner cites a file that could not be read"]

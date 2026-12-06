@@ -174,3 +174,38 @@ def test_an_issue_draft_carries_the_narrative_note_when_there_is_one():
     assert "Recorded traffic can be decrypted later." in body
     (plain,) = draft_issues(findings).values()
     assert "Recorded traffic" not in plain
+
+
+def test_markup_in_an_owner_or_a_note_is_escaped():
+    findings = scored(kex(owner="[team](https://evil.example/x)", exposure="internet"))
+    text = report(findings, notes=["skipped: <img src=x> [a](https://evil.example/y) `z`"])
+    assert "](https://evil.example" not in text
+    assert "\\<img" in text and " <img" not in text
+    assert "\\[team\\]" in text
+    draft = next(iter(draft_issues(findings).values()))
+    assert "](https://evil.example" not in draft
+
+
+def resolved_by_triage(algorithm, risk, rule):
+    record = finding_dict(
+        collector="code", location="repo/payments/vault.py#dynamic-crypto-import-1",
+        function="key_generation", algorithm=algorithm, key_size=None, quantum_risk=risk,
+        policy_rule=rule, asset_type="source_code", confidence="medium",
+    )
+    record["triage"] = {"verdict": "true_positive", "original_id": "code:000000000000",
+                        "original_algorithm": "unknown"}
+    return record
+
+
+def test_what_triage_resolved_is_listed_even_when_it_needs_no_action():
+    findings = scored(resolved_by_triage("ML-KEM-768", "pqc", "nist/pqc"), kex())
+    assert [f.asset.location for f in backlog(findings)] == ["tls/a:443/key-exchange"]
+    text = report(findings)
+    section = text[text.index("## Resolved by triage"):]
+    assert "repo/payments/vault.py#dynamic-crypto-import-1" in section
+    assert "ML-KEM-768" in section and "unknown" in section
+    assert "needs no action" in section and "confirm" in section
+
+
+def test_no_triage_section_when_triage_resolved_nothing():
+    assert "## Resolved by triage" not in report(scored(kex()))

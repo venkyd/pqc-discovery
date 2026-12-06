@@ -7,6 +7,7 @@ owner, the name appears in it). Anything else stays unknown and is noted.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Optional, Union
 
@@ -79,9 +80,14 @@ def _cited_file(repo_root: Path, source: str) -> Optional[Path]:
     return None
 
 
+# A name, handle or address. No markup, links or punctuation that could carry either.
+_PLAIN_NAME = re.compile(r"[\w@.&'/ -]+")
+
+
 def _problem(name: str, value: object) -> Optional[str]:
     if name == "owner":
-        ok = isinstance(value, str) and 0 < len(value.strip()) <= 80 and value.isprintable()
+        ok = (isinstance(value, str) and 0 < len(value.strip()) <= 80
+              and _PLAIN_NAME.fullmatch(value.strip()) is not None)
         return None if ok else "is not a plain name"
     if name == "data_class":
         return None if value in DATA_CLASSES else f"is not one of {', '.join(DATA_CLASSES)}"
@@ -115,11 +121,15 @@ def accept(output: object, repo_root: Path) -> tuple[dict, list[str]]:
             if cited is None:
                 problem = "cites a source that is not a file in the repository"
         if problem is None and name == "owner":
-            text = ""
-            if cited.stat().st_size <= MAX_CITED_FILE_BYTES:
-                text = cited.read_text(errors="replace").casefold()
-            if value.strip().lstrip("@").casefold() not in text:
-                problem = "names an owner that does not appear in the cited file"
+            try:
+                text = ""
+                if cited.stat().st_size <= MAX_CITED_FILE_BYTES:
+                    text = cited.read_text(errors="replace").casefold()
+            except OSError:
+                problem = "cites a file that could not be read"
+            else:
+                if value.strip().lstrip("@").casefold() not in text:
+                    problem = "names an owner that does not appear in the cited file"
         if problem is not None:
             dropped.append(f"{name} {problem}")
             continue

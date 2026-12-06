@@ -6,6 +6,7 @@ inserted as text and never changes a number.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -41,8 +42,13 @@ class Narrative:
     items: dict[str, str] = field(default_factory=dict)  # finding id -> note
 
 
+_MARKUP = re.compile(r"([\\`*\[\]<>|!])")
+
+
 def _cell(value: object) -> str:
-    return str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+    """Text from outside this program, made inert: one line, no markup or links."""
+    text = str(value).replace("\r", " ").replace("\n", " ")
+    return _MARKUP.sub(r"\\\1", text).replace("://", ":\\//")
 
 
 def _crypto(finding: Finding) -> str:
@@ -131,6 +137,22 @@ def build_report(engagement: Engagement, run_id: str, surfaces: list, findings: 
                   "The scanner could not establish the algorithm for these:", ""]
         lines += [f"- `{_cell(f.asset.location)}` (`{f.id}`)" for f in waiting]
 
+    resolved = [f for f in findings
+                if f.triage is not None and f.triage.verdict == "true_positive"]
+    if resolved:
+        lines += ["", "## Resolved by triage", "",
+                  "A model read the code behind these hits and named the algorithm; the policy "
+                  "then set the risk. A person should confirm each one, above all any that now "
+                  "needs no action:", ""]
+        for f in resolved:
+            outcome = RISK_LABEL[f.crypto.quantum_risk]
+            if not f.score:
+                outcome += ", needs no action"
+            lines.append(
+                f"- `{_cell(f.asset.location)}` (`{f.id}`): {_cell(f.triage.original_algorithm)} "
+                f"resolved to {_cell(_crypto(f))}. {outcome}."
+            )
+
     dismissed = [f for f in findings if is_dismissed(f)]
     if dismissed:
         lines += ["", "## Dismissed by triage", "",
@@ -161,7 +183,7 @@ def draft_issues(findings: list[Finding], narrative: Optional[Narrative] = None,
             f"**Cryptography:** {_crypto(f)}, {f.crypto.function}. {RISK_LABEL[risk]} "
             f"(rule `{f.crypto.policy_rule}`).",
             f"**Priority:** {f.score} of 100. **Effort:** {f.score_detail.effort}.",
-            f"**Owner:** {f.enrichment.owner}",
+            f"**Owner:** {_cell(f.enrichment.owner)}",
             f"**Evidence:** {f.evidence}",
         ]
         if f.score_detail.assumed:

@@ -209,3 +209,12 @@ def test_the_schema_offers_only_algorithms_the_policy_knows(policy):
     assert set(item["properties"]) == {"id", "verdict", "algorithm", "function", "key_size"}
     assert item["properties"]["algorithm"]["enum"] == policy.known_algorithms() + ["unknown"]
     assert "ECDSA" in item["properties"]["algorithm"]["enum"]
+
+
+def test_a_rejection_note_does_not_repeat_what_the_model_wrote(engagement, policy):
+    wrapped = hit()
+    runner = Recorder({"results": [verdict(wrapped, algorithm="[a](https://evil.example/x)")]})
+    findings, notes = triage([wrapped], engagement, policy, runner)
+    assert findings == [wrapped]
+    assert len(notes) == 1 and "the policy does not know" in notes[0]
+    assert "evil" not in notes[0] and "](" not in notes[0]

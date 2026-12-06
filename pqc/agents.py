@@ -84,6 +84,11 @@ def path_allowed(tool: str, tool_input: dict, roots: tuple) -> tuple[bool, str]:
     raw = tool_input.get("file_path") if tool == "Read" else tool_input.get("path")
     if tool == "Read" and not raw:
         return False, "no file was named"
+    if raw is not None:
+        raw = str(raw)
+        # The runtime may expand "~" or trim padding after this check has run.
+        if raw != raw.strip() or raw.startswith("~"):
+            return False, "the path is not a plain path inside the repository"
     resolved_roots = [Path(root).resolve() for root in roots]
     target = Path(str(raw)) if raw else resolved_roots[0]
     if not target.is_absolute():

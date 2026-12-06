@@ -143,3 +143,12 @@ def test_nothing_to_narrate_makes_no_call():
     runner = Recorder({"summary": [], "items": []})
     assert narrate([], ENGAGEMENT, runner) == (None, [])
     assert runner.calls == []
+
+
+def test_a_rejection_does_not_repeat_what_the_model_wrote():
+    output = good()
+    output["items"][0]["id"] = "[a](https://evil.example/x)"
+    with pytest.raises(NarrativeError) as caught:
+        validate_narrative(output, ALLOWED)
+    assert "not in this run" in str(caught.value)
+    assert "evil" not in str(caught.value) and "](" not in str(caught.value)

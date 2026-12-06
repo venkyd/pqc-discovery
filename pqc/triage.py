@@ -117,9 +117,7 @@ def apply(findings: list[Finding], output: dict, asked_ids: set, policy: Policy)
     known = set(policy.known_algorithms())
     for result in parsed.results:
         if result.algorithm != "unknown" and result.algorithm not in known:
-            raise AgentError(
-                f"triage named an algorithm the policy does not know: {result.algorithm[:40]!r}"
-            )
+            raise AgentError("triage named an algorithm the policy does not know")
 
     by_id = {result.id: result for result in parsed.results}
     taken = {finding.id for finding in findings}

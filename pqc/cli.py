@@ -50,9 +50,21 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     out_dir = _out_dir(args.engagement)
     out_dir.mkdir(parents=True, exist_ok=True)
-    assessment = assess(
-        result.findings, engagement, policy, make_runner(engagement, out_dir, args.no_model)
-    )
+    interrupted = False
+    try:
+        assessment = assess(
+            result.findings, engagement, policy, make_runner(engagement, out_dir, args.no_model)
+        )
+    except (Exception, KeyboardInterrupt) as exc:
+        # Whatever goes wrong in a model step, the scan itself is kept: fall
+        # back to the outputs that need no model.
+        interrupted = isinstance(exc, KeyboardInterrupt)
+        assessment = assess(result.findings, engagement, policy, None)
+        why = "were interrupted" if interrupted else f"failed ({type(exc).__name__})"
+        assessment.notes = [
+            f"the model steps {why}: triage and enrichment were not applied and the report "
+            "has no narrative"
+        ]
     result.findings = assessment.findings
     write_outputs(result, out_dir)
     (out_dir / "cbom.json").write_text(
@@ -84,6 +96,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     for note in assessment.notes:
         print(f"note: {note}")
     print(f"{len(result.findings)} findings written to {out_dir}; report: {out_dir / 'report.md'}")
+    if interrupted:
+        return 130
     return 0 if result.ok else 1
 
 

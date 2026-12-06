@@ -330,3 +330,19 @@ def test_a_missing_sdk_is_a_readable_error(tmp_path, skills, repo, monkeypatch):
     runner = SdkRunner("m", 1.0, AgentLog(tmp_path / "log.jsonl"), skills_dir=skills)
     with pytest.raises(AgentError, match="not installed"):
         runner(call(repo))
+
+
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        ("Read", {"file_path": "~/.ssh/config"}),
+        ("Read", {"file_path": " /etc/passwd"}),
+        ("Read", {"file_path": "README.md "}),
+        ("Read", {"file_path": "~"}),
+        ("Grep", {"pattern": "x", "path": "~"}),
+        ("Glob", {"pattern": "*", "path": "~/.ssh"}),
+        ("Glob", {"pattern": "*", "path": "\t/etc"}),
+    ],
+)
+def test_home_and_padded_paths_are_refused(repo, tool, args):
+    assert not allowed(tool, args, (repo,))

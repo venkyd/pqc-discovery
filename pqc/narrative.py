@@ -81,9 +81,7 @@ def validate_narrative(output: object, allowed_ids: set) -> Narrative:
             raise NarrativeError("an item is not in the expected shape")
         identifier = item["id"]
         if not isinstance(identifier, str) or identifier not in allowed_ids:
-            raise NarrativeError(
-                f"an item is about a finding that is not in this run: {str(identifier)[:40]}"
-            )
+            raise NarrativeError("an item is about a finding that is not in this run")
         if identifier in notes:
             raise NarrativeError(f"{identifier} has a note twice")
         _check(item["text"], MAX_ITEM_CHARS, f"the note on {identifier}", allowed_ids)

@@ -280,3 +280,30 @@ def test_no_model_flag_is_accepted(tmp_path, fake, capsys):
     fake()
     assert main(["run", str(write_engagement(tmp_path, model_mode="on")), "--no-model"]) == 0
     assert "note: model mode is off" in capsys.readouterr().out
+
+
+def test_an_unexpected_failure_in_a_model_step_keeps_the_outputs(tmp_path, fake, capsys, monkeypatch):
+    def broken(call):
+        raise RuntimeError("[x](https://evil.example) disk full")
+
+    fake()
+    monkeypatch.setattr("pqc.cli.make_runner", lambda engagement, out_dir, no_model: broken)
+    assert main(["run", str(write_engagement(tmp_path, model_mode="on"))]) == 0
+    out = tmp_path / "out"
+    assert [f["score"] for f in json.loads((out / "findings.json").read_text())] == [60.0, 60.0]
+    report = (out / "report.md").read_text()
+    assert "## Ranked backlog" in report
+    assert "the model steps failed (RuntimeError)" in report and "evil" not in report
+    assert len(list((out / "issues").glob("*.md"))) == 2
+
+
+def test_interrupting_a_model_step_still_writes_the_outputs(tmp_path, fake, capsys, monkeypatch):
+    def interrupted(call):
+        raise KeyboardInterrupt
+
+    fake()
+    monkeypatch.setattr("pqc.cli.make_runner", lambda engagement, out_dir, no_model: interrupted)
+    assert main(["run", str(write_engagement(tmp_path, model_mode="on"))]) == 130
+    out = tmp_path / "out"
+    assert (out / "findings.json").exists()
+    assert "the model steps were interrupted" in (out / "report.md").read_text()

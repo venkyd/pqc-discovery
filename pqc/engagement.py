@@ -4,9 +4,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator,
+)
 
 _HOST_PORT = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?:(\d{1,5})")
 
@@ -29,6 +32,39 @@ class KubernetesTarget(BaseModel):
     namespaces: list[str] = Field(min_length=1)
 
 
+class AwsTarget(BaseModel):
+    """One AWS account and region. It is reached either with a named profile
+    (a real account) or at a loopback endpoint (a local emulator), never both.
+    Credentials are never written here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    account: str = Field(pattern=r"^\d{12}$")
+    region: str = Field(pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
+    profile: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_.@-]+$")
+    endpoint_url: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _one_way_in(self) -> "AwsTarget":
+        if (self.profile is None) == (self.endpoint_url is None):
+            raise ValueError("an aws target names either a profile or an endpoint_url")
+        if self.endpoint_url is not None:
+            url = urlsplit(self.endpoint_url)
+            try:
+                port = url.port
+            except ValueError:
+                port = None
+            loopback = url.hostname in ("localhost", "127.0.0.1")
+            plain = not (url.username or url.password or url.query or url.fragment)
+            if url.scheme != "http" or not loopback or port is None or not plain \
+                    or url.path not in ("", "/"):
+                raise ValueError(
+                    "endpoint_url is for a local emulator and must be "
+                    "http://localhost:PORT or http://127.0.0.1:PORT"
+                )
+        return self
+
+
 class Scope(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -36,6 +72,7 @@ class Scope(BaseModel):
     tls: list[str] = Field(default_factory=list)
     kubernetes: list[KubernetesTarget] = Field(default_factory=list)
     ldap: list[str] = Field(default_factory=list)
+    aws: list[AwsTarget] = Field(default_factory=list)
 
     @field_validator("tls", "ldap")
     @classmethod

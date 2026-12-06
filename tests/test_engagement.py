@@ -3,7 +3,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from pqc.engagement import EngagementError, ScopeError, load_engagement
+from pydantic import ValidationError
+
+from pqc.engagement import Engagement, EngagementError, ScopeError, load_engagement
 
 
 def write(tmp_path, **overrides):
@@ -205,3 +207,51 @@ def test_model_settings_have_defaults_and_are_validated(tmp_path):
     for bad in ({"model_budget_usd": 0}, {"model_budget_usd": -1}, {"model": ""}):
         with pytest.raises(EngagementError):
             load_engagement(write(tmp_path, **bad))
+
+
+
+
+AWS = {"account": "123456789012", "region": "us-east-1"}
+
+
+def aws_engagement(**target):
+    return Engagement.model_validate({
+        "name": "lab", "tier": "small", "policy_profile": "nist", "model_mode": "off",
+        "scope": {"aws": [{**AWS, **target}]}, "collectors": ["aws"],
+    })
+
+
+def test_an_aws_target_names_an_account_a_region_and_one_way_in():
+    engagement = aws_engagement(profile="readonly")
+    assert engagement.targets("aws") == [
+        {**AWS, "profile": "readonly", "endpoint_url": None}
+    ]
+    engagement.require_in_scope("aws", engagement.targets("aws")[0])
+    emulator = aws_engagement(endpoint_url="http://127.0.0.1:15000")
+    assert emulator.targets("aws")[0]["endpoint_url"] == "http://127.0.0.1:15000"
+
+
+def test_another_account_or_region_is_out_of_scope():
+    engagement = aws_engagement(profile="readonly")
+    for other in ({"account": "999999999999"}, {"region": "eu-west-1"}):
+        target = {**engagement.targets("aws")[0], **other}
+        with pytest.raises(ScopeError):
+            engagement.require_in_scope("aws", target)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [{},  # neither a profile nor an endpoint
+     {"profile": "readonly", "endpoint_url": "http://127.0.0.1:15000"},  # both
+     {"endpoint_url": "http://example.com:5000"},  # not loopback
+     {"endpoint_url": "https://kms.us-east-1.amazonaws.com"},
+     {"endpoint_url": "http://127.0.0.1.example.com:5000"},
+     {"endpoint_url": "http://user:pass@127.0.0.1:5000"},
+     {"endpoint_url": "ftp://127.0.0.1:5000"},
+     {"profile": "readonly", "account": "12345"},
+     {"profile": "readonly", "region": "US East"},
+     {"profile": "readonly", "secret_access_key": "x"}],
+)
+def test_an_aws_target_that_is_not_safe_to_use_is_rejected(target):
+    with pytest.raises(ValidationError):
+        aws_engagement(**target)

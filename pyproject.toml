@@ -8,6 +8,7 @@ dependencies = [
   "pyyaml>=6",
   "cryptography>=43",
   "semgrep>=1.90",
+  "boto3>=1.40",
 ]
 
 [project.optional-dependencies]
@@ -21,6 +22,7 @@ dev = [
   "pytest>=8",
   "claude-agent-sdk>=0.2.190",
   "cyclonedx-python-lib[json-validation]>=8",
+  "moto[acm,ec2,elbv2,kms,sts]>=5.1",
 ]
 
 [build-system]

@@ -40,7 +40,7 @@ def make_runner(engagement, out_dir: Path, no_model: bool) -> Runner | None:
 def _cmd_run(args: argparse.Namespace) -> int:
     try:
         engagement = load_engagement(Path(args.engagement))
-        policy = load_policy(engagement.policy_profile)
+        policy = load_policy(engagement.policy_profile, beside=Path(args.engagement).parent)
         if policy.scoring is None:
             raise PolicyError(f"policy profile {policy.profile!r} has no scoring section")
         for name in engagement.collectors:
@@ -227,7 +227,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     plain = drift._plain  # everything printed here may quote the file being checked
     try:
         engagement = load_engagement(Path(args.engagement))
-        policy = load_policy(engagement.policy_profile)
+        policy = load_policy(engagement.policy_profile, beside=Path(args.engagement).parent)
         if policy.scoring is None:
             raise PolicyError(f"policy profile {policy.profile!r} has no scoring section")
         collectors = [get(name) for name in engagement.collectors]

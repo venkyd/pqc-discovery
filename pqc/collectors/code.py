@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
@@ -15,8 +16,9 @@ from pathlib import Path
 from pqc.certs import certificate_draft, pem_certificates
 from pqc.collectors.base import CollectorError, register
 from pqc.engagement import Engagement
+from pqc.resources import data_dir
 
-RULES_DIR = Path(__file__).resolve().parents[2] / "rules"
+RULES_DIR = data_dir("rules")
 SEMGREP_TIMEOUT_SECONDS = 300
 _JWT_EC_BITS = {"256": 256, "384": 384, "512": 521}
 _CAPTURE = re.compile(r"\[(\w+)=([^\]]*)\]")
@@ -144,10 +146,17 @@ def unscanned_sources(output: dict, repo: str) -> list[str]:
     return sorted(missed)
 
 
-def run_semgrep(repo: str) -> dict:
-    binary = shutil.which("semgrep")
+def semgrep_binary() -> str:
+    """Semgrep installed with this tool sits beside the interpreter; otherwise the PATH."""
+    beside = Path(sys.executable).parent / "semgrep"
+    binary = str(beside) if beside.is_file() else shutil.which("semgrep")
     if not binary:
-        raise CollectorError("semgrep not found on PATH; run through `uv run` or install it")
+        raise CollectorError("semgrep not found beside the interpreter or on PATH; install it")
+    return binary
+
+
+def run_semgrep(repo: str) -> dict:
+    binary = semgrep_binary()
     # The absolute path keeps a directory name such as "--config=x" from being
     # read as an option.
     target = str(Path(repo).resolve())

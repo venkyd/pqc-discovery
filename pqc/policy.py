@@ -18,6 +18,7 @@ from pydantic import (
 )
 
 from pqc.finding import Effort, QuantumRisk
+from pqc.resources import data_dir
 
 
 class PolicyError(Exception):
@@ -152,10 +153,26 @@ class Policy(BaseModel):
         return sorted({name for rule in self.rules for name in rule.algorithms})
 
 
-def load_policy(profile: str, policy_dir: Path = Path("policy")) -> Policy:
-    path = Path(policy_dir) / f"{profile}.yaml"
-    if not path.is_file():
-        raise PolicyError(f"policy profile {profile!r} not found at {path}")
+_PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+
+
+def load_policy(profile: str, policy_dir: Path | None = None, beside: Path | None = None) -> Policy:
+    """Load a profile by name.
+
+    With `policy_dir`, only that folder is read. Otherwise a `policy/` folder
+    beside the engagement file (`beside`) is tried first, so a client can keep
+    its own profile with its engagement, and then the stock profiles.
+    """
+    if not _PROFILE_NAME.match(profile or ""):
+        raise PolicyError(f"policy profile {profile!r} is not a plain file name")
+    if policy_dir is not None:
+        folders = [Path(policy_dir)]
+    else:
+        folders = ([Path(beside) / "policy"] if beside is not None else []) + [data_dir("policy")]
+    path = next((f / f"{profile}.yaml" for f in folders if (f / f"{profile}.yaml").is_file()), None)
+    if path is None:
+        looked = " or ".join(str(f) for f in folders)
+        raise PolicyError(f"policy profile {profile!r} not found in {looked}")
     try:
         return Policy.model_validate(yaml.safe_load(path.read_text()))
     except (yaml.YAMLError, ValidationError) as exc:

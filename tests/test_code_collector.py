@@ -139,8 +139,9 @@ def test_symlink_pointing_outside_the_repo_is_not_reported(tmp_path):
     assert [d["asset"]["name"] for d in drafts] == ["real.py"]
 
 
-def test_missing_semgrep_binary_raises(monkeypatch):
+def test_missing_semgrep_binary_raises(monkeypatch, tmp_path):
     monkeypatch.setattr(code.shutil, "which", lambda name: None)
+    monkeypatch.setattr(code.sys, "executable", str(tmp_path / "python"))  # nothing beside it
     with pytest.raises(CollectorError, match="semgrep"):
         code.run_semgrep("lab/repos/payments")
 

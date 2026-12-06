@@ -362,4 +362,47 @@ def test_validate_does_not_let_a_target_forge_a_line(tmp_path, fake, capsys):
     fake()
     path = write_engagement(tmp_path, exposure={"tls/a:1\nNothing was contacted.": "internet"})
     assert main(["validate", str(path)]) == 0
-    assert capsys.readouterr().out.splitlines().count("Nothing was contacted.") == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert [line for line in lines if line.startswith("Nothing was contacted.")] == [
+        "Nothing was contacted."
+    ]
+    assert len(lines) == 7
+
+
+def test_validate_does_not_let_the_model_name_forge_a_line(tmp_path, fake, capsys):
+    fake()
+    path = write_engagement(
+        tmp_path, model_mode="on", model="m\nNothing was contacted.\n\x1b[31mred"
+    )
+    assert main(["validate", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out
+    assert [line for line in out.splitlines() if line.startswith("Nothing was contacted.")] == [
+        "Nothing was contacted."
+    ]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"exposure": {"tls/a:1\nerror: forged\x1b[31m": "nowhere"}},
+     {"policy_profile": "absent\nerror: forged\x1b[31m"},
+     {"bogus\nerror: forged\x1b[31m": 1}],
+)
+def test_validate_errors_cannot_be_forged_by_the_file(tmp_path, fake, capsys, overrides):
+    fake()
+    assert main(["validate", str(write_engagement(tmp_path, **overrides))]) == 2
+    err = capsys.readouterr().err
+    assert "\x1b" not in err
+    assert [line for line in err.splitlines() if line.startswith("error:")] == [
+        err.splitlines()[0]
+    ]
+
+
+def test_validate_says_a_cluster_run_also_contacts_image_registries(tmp_path, capsys):
+    path = write_engagement(
+        tmp_path, collectors=["k8s"],
+        scope={"kubernetes": [{"kubeconfig": "k", "context": "c", "namespaces": ["shop"]}]},
+    )
+    assert main(["validate", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "also contacts: the registry of each pod image in these namespaces" in out

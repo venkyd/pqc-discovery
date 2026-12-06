@@ -111,7 +111,7 @@ def test_every_pqc_command_and_flag_named_exists(name):
 
 @pytest.mark.parametrize("name", DOCS)
 def test_every_repo_path_named_exists(name):
-    for path in re.findall(r"`((?:pqc|policy|engagements|lab|skills|evals|rules|tests|blueprint|\.github)/[^`\s<>*]+)`", read(name)):
+    for path in re.findall(r"`((?:pqc|policy|engagements|lab|skills|evals|rules|tests|blueprint|schema|docs|\.github)/[^`\s<>*]+)`", read(name)):
         assert Path(path).exists(), f"{name}: {path}"
 
 
@@ -169,3 +169,63 @@ def test_neutrality_names_its_own_dependencies():
     body = sections(read("vendor-neutrality.md"))["Where this repo is not neutral yet"]
     for name in ("Semgrep", "Syft", "model"):
         assert name in body, name
+
+
+# Hyphenated names that are neither a pattern, a query nor a skill.
+OTHER_NAMES = {"needs-review", "shop-tls"}
+
+
+def unknown_names(text):
+    """Flags, queries, patterns and skills named in backticks that do not exist."""
+    from pqc import graph
+
+    flags = {flag for known in commands().values() for flag in known}
+    skills = {p.name for p in Path("skills/skills").iterdir() if p.is_dir()}
+    names = set(PATTERNS) | set(graph.QUERIES) | skills | OTHER_NAMES
+    unknown = []
+    for span in re.findall(r"`([^`\n]+)`", text):
+        unknown += [flag for flag in re.findall(r"(?<![\w-])--[a-z][a-z-]*", span)
+                    if flag not in flags]
+        if re.fullmatch(r"[a-z]+(?:-[a-z]+)+", span) and span not in names:
+            unknown.append(span)
+    return unknown
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["run it with `--no-llm`", "accept with `--purge`", "the `--without-model` flag of `pqc run`",
+     "the `internet-nonexistent` query", "the `pqc-kickoff` skill", "`pqc run X --only code --fast`"],
+)
+def test_the_name_check_rejects_what_does_not_exist(text):
+    assert unknown_names(text)
+
+
+def test_the_name_check_accepts_what_exists():
+    assert unknown_names(
+        "`--no-model`, `--prune`, `depends-on`, `tls-key-exchange`, `pqc-engagement`, "
+        "`pqc graph E depends-on --asset L`, `model_mode: off`, `no_pqc_support`"
+    ) == []
+
+
+@pytest.mark.parametrize("name", DOCS)
+def test_every_flag_query_pattern_and_skill_named_exists(name):
+    assert unknown_names(read(name)) == []
+
+
+def test_known_limits_list_the_certificate_encoding_limit():
+    assert "DER" in sections(read("adoption-guide.md"))["Known limits"]
+
+
+def test_the_cluster_credential_is_described_as_what_it_can_read():
+    body = sections(read("adoption-guide.md"))["Read-only credentials"]
+    assert "whole Secret" in body and "namespaced" in body
+    row = next(line for line in body.splitlines() if line.startswith("| `k8s`"))
+    assert "Private keys" not in row.strip("|").split("|")[-1]
+
+
+@pytest.mark.parametrize(
+    "name,section",
+    [("adoption-guide.md", "Authorisation"), ("playbook.md", "1. Scope and authorise")],
+)
+def test_validate_is_not_said_to_list_everything_without_the_registry_caveat(name, section):
+    assert "registr" in sections(read(name))[section]

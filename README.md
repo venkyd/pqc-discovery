@@ -111,8 +111,8 @@ uv run pytest -m model     # skill evals against a real model
 Start at [blueprint/README.md](blueprint/README.md).
 
 An estate is one engagement file. `pqc validate` checks it and lists every
-target a run would contact, without contacting anything; attach that to the
-sign-off. The repo has two engagements over the same lab to show the shape:
+target in scope, without contacting anything; attach that to the sign-off.
+With a cluster in scope, a run also pulls pod images from their registries. The repo has two engagements over the same lab to show the shape:
 
 | Engagement | Tier | Collectors | Model |
 | --- | --- | --- | --- |

@@ -26,8 +26,11 @@ the coverage table.
 
 Get written sign-off for every target before the first run, from the person
 who can authorise examining it. Run `pqc validate` on the engagement file and
-attach its output: it lists every target a run would contact and contacts
-nothing, so the sign-off and the run cover the same list.
+attach its output: it lists every target in scope and contacts nothing, so the
+sign-off and the run cover the same list. With a cluster in scope a run also
+pulls each pod's image from its registry to read the libraries inside;
+validate says so, but cannot name the registries without contacting the
+cluster.
 
 The collectors enforce the scope in code. A target that is not in the
 engagement file is refused, not skipped quietly. A system the client does not
@@ -44,11 +47,19 @@ needs write access, and none records key material.
 | `code` | Files in the checked-out repositories listed in scope | Read access to a checkout | Anything outside those directories |
 | `tls` | The handshake and certificate chain of each listed endpoint | Network reach to the port | Application data |
 | `ldap` | The handshake and certificate of each listed directory port | Network reach to the port; no bind | Directory entries |
-| `k8s` | TLS secrets' certificates, ingresses, cert-manager resources, pod image names, the service-account signing keys' public part | `get` and `list` on those resources in the listed namespaces | Private keys; other namespaces |
+| `k8s` | TLS secrets' certificates, ingresses, cert-manager resources, pod image names, the service-account signing keys' public part | `get` and `list` on secrets, pods, ingresses and cert-manager resources in the listed namespaces; cluster-wide read of cluster issuers and the signing keys' public part | Other namespaces' resources |
+
+The Kubernetes credential deserves care. Reading a certificate out of a secret
+needs `get` on secrets, and that permission returns the whole Secret object,
+private key included. The tool extracts and records only the certificate, but
+the credential itself can read the keys. So grant it per namespace: a
+namespaced Role in each listed namespace, plus a small ClusterRole for the two
+cluster-scoped reads. The lab's role in `lab/k8s/manifests.yaml` shows the
+resources and verbs, but it is bound cluster-wide for convenience; do not copy
+that binding to a real cluster.
 
 The Kubernetes collector uses the kubeconfig, context and namespaces named in
-the engagement file and never the current context. The lab's read-only role in
-`lab/k8s/manifests.yaml` is a starting point for a real one. To inspect
+the engagement file and never the current context. To inspect
 libraries inside images, the collector pulls image contents from the registry.
 
 ## Rollout order
@@ -96,6 +107,8 @@ engagement repository, never here.
 - **Scanner ignores.** Semgrep skips some paths by default, and any listed in a
   `.semgrepignore` file. The run reports how many source files were not
   scanned, and the drift check lists them as not fully examined.
+- **PEM certificates only.** In repositories, certificate files are read as
+  PEM. A DER-encoded `.crt` or `.cer` file yields no finding and no note.
 - **One context per cluster target.** Each cluster entry names one kubeconfig
   context; a second cluster is a second entry.
 - **Three languages.** The code rules cover Python, JavaScript and Go.

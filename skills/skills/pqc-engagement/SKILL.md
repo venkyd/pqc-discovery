@@ -51,8 +51,10 @@ pending, also add an open question asking who will approve it.
 - **Tier.** By the size of the organisation, as in the blueprint's `tiers.md`:
   one or a few teams is `small`; several teams sharing a platform is `medium`;
   business units or several platforms is `large`.
-- **Model mode.** `"off"` whenever the notes restrict sending information about
-  the estate to an external service or AI. Otherwise `"on"`.
+- **Model mode.** `"on"` only when the notes say information about the estate
+  may go to an external model. When they restrict it, or do not say, `"off"`.
+  If they do not say, add an open question asking whether an external model
+  may be used.
 - **Exposure.** Declare `internet` or `internal` only where the notes say which.
   An endpoint called public is `internet`.
 

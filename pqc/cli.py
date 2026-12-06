@@ -207,6 +207,7 @@ def _cmd_drift(args: argparse.Namespace) -> int:
 
 def _cmd_validate(args: argparse.Namespace) -> int:
     """Checks an engagement file and prints what a run would contact. Contacts nothing."""
+    plain = drift._plain  # everything printed here may quote the file being checked
     try:
         engagement = load_engagement(Path(args.engagement))
         policy = load_policy(engagement.policy_profile)
@@ -214,11 +215,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             raise PolicyError(f"policy profile {policy.profile!r} has no scoring section")
         collectors = [get(name) for name in engagement.collectors]
     except (EngagementError, PolicyError, UnknownCollector) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        # One line: the message quotes text from the file being checked.
+        print(f"error: {plain(exc)}", file=sys.stderr)
         return 2
-
-    def plain(value: object) -> str:
-        return "".join(ch if ch.isprintable() else "?" for ch in str(value))
 
     print(f"engagement {engagement.name}: tier {engagement.tier}, policy {policy.profile}")
     warnings = []
@@ -227,6 +226,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         print(f"{collector.name}: {len(targets)} target{'s' if len(targets) != 1 else ''}")
         for target in targets:
             print(f"  {plain(target)}")
+        if targets and collector.scope_kind == "kubernetes":
+            print("  also contacts: the registry of each pod image in these namespaces, "
+                  "to read the libraries inside")
         if not targets:
             warnings.append(
                 f"collector {collector.name} has no {collector.scope_kind} targets in scope"
@@ -239,7 +241,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         print(f"declared exposure: {plain(location)} is {exposure}")
     if engagement.model_mode == "on":
         print(
-            f"model: on ({engagement.model}, budget ${engagement.model_budget_usd:g} a run). "
+            f"model: on ({plain(engagement.model)}, budget ${engagement.model_budget_usd:g} a run). "
             "File contents the skills read and finding metadata are sent to the model provider."
         )
     else:

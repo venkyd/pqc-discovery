@@ -33,7 +33,9 @@ target: repositories, endpoints, directory servers, clusters. Get written
 sign-off for each target from the person who can authorise examining it. Decide
 `model_mode`, which depends on whether estate metadata may go to an external
 model. Run `pqc validate` and attach its output to the sign-off, so that what
-was authorised and what will be contacted are the same list.
+was authorised and what is in scope are the same list. With a cluster in
+scope, a run also pulls pod images from their registries; the sign-off should
+cover that.
 
 **Exit:** A validated engagement file in which every target has an authoriser.
 

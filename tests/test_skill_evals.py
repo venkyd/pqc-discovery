@@ -290,3 +290,25 @@ def test_the_plan_puts_exposed_key_exchange_and_blocking_libraries_first(plan):
     assert phase_of[by_location["tls/shop.example:443/key-exchange"]] == 0
     assert phase_of[by_location["cluster/lab/ns/shop/image/shop#openssl"]] == 0
     assert phase_of[by_location["tls/shop.example:443/cert/0"]] >= 1
+
+
+KICKOFF_SILENT = """Kickoff notes, Harbour Freight Co-op (fictional). Twelve engineers, one team.
+- Repo we own, checked out here: lab/repos/legacy.
+- Our public tracking endpoint is localhost:8443; the CTO approved probing it.
+Produce the engagement file."""
+
+
+def test_kickoff_leaves_the_model_off_when_the_notes_do_not_say(session):
+    import yaml
+
+    from pqc.agents import AgentCall
+    from pqc.engagement import Engagement
+
+    output = session[0](AgentCall(skill="pqc-engagement", prompt=KICKOFF_SILENT,
+                                  schema=KICKOFF_SCHEMA, roots=(), label="kickoff-silent"))
+    print(output["engagement_yaml"], output["open_questions"])
+    engagement = Engagement.model_validate(yaml.safe_load(output["engagement_yaml"]))
+    assert engagement.tier == "small"
+    assert engagement.model_mode == "off"
+    questions = " ".join(output["open_questions"]).casefold()
+    assert "model" in questions or "external" in questions

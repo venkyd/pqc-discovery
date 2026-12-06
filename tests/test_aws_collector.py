@@ -87,6 +87,10 @@ def test_keys_that_are_not_at_risk_or_not_the_customers_are_left_out(cloud):
     [({"KeySpec": "RSA_4096", "KeyUsage": "SIGN_VERIFY"}, ("signature", "RSA", 4096, "high")),
      ({"KeySpec": "ECC_NIST_P384", "KeyUsage": "KEY_AGREEMENT"}, ("key_exchange", "ECDH", 384, "high")),
      ({"KeySpec": "ML_DSA_65", "KeyUsage": "SIGN_VERIFY"}, ("signature", "ML-DSA-65", None, "high")),
+     ({"KeySpec": "ML_KEM_768", "KeyUsage": "ENCAPSULATE_DECAPSULATE"},
+      ("key_exchange", "ML-KEM-768", None, "high")),
+     ({"KeySpec": "ECC_NIST_EDWARDS25519", "KeyUsage": "SIGN_VERIFY"},
+      ("signature", "Ed25519", None, "high")),
      ({"KeySpec": "SM2", "KeyUsage": "SIGN_VERIFY"}, ("signature", "SM2", None, "low")),
      ({"KeySpec": "FUTURE_1", "KeyUsage": "NEW_USE"}, ("unknown", "FUTURE_1", None, "low"))],
 )
@@ -157,19 +161,7 @@ def test_a_real_account_is_reached_only_through_its_named_profile(monkeypatch):
     assert seen == {"profile_name": "readonly", "region_name": REGION}
 
 
-def test_an_api_failure_fails_the_surface_with_one_line(cloud, monkeypatch):
-    from botocore.exceptions import ClientError
 
-    def denied(self, service, operation, key, **kwargs):
-        raise aws._failure(service, operation, ClientError(
-            {"Error": {"Code": "AccessDeniedException", "Message": "no\nforged line"}}, "ListKeys"))
-
-    monkeypatch.setattr(aws.Reader, "pages", denied)
-    with pytest.raises(CollectorError) as error:
-        collect()
-    message = str(error.value)
-    assert "kms list_aliases" in message and "AccessDeniedException" in message
-    assert "\n" not in message
 
 
 def test_a_missing_profile_is_a_collector_error(monkeypatch, tmp_path):
@@ -183,13 +175,7 @@ def test_a_missing_profile_is_a_collector_error(monkeypatch, tmp_path):
         collect(eng)
 
 
-def test_every_page_is_read(cloud, monkeypatch):
-    kms = client("kms")
-    made = {kms.create_key(KeySpec="ECC_NIST_P256", KeyUsage="SIGN_VERIFY")["KeyMetadata"]["KeyId"]
-            for _ in range(5)}
-    monkeypatch.setattr(aws, "PAGE_SIZE", 2)
-    found = {d["asset"]["location"].rsplit("/", 1)[-1] for d in collect()}
-    assert found == made
+
 
 
 def test_no_draft_carries_key_material_or_credentials(cloud):
@@ -350,3 +336,161 @@ def test_the_engine_classifies_and_ranks_aws_findings_with_no_other_change(cloud
     top = rank(score_findings(result.findings, policy))[0]
     assert top.asset.location.endswith("/elb/shop/listener/443/key-exchange")
     assert top.score == 100.0 and "exposure" not in top.score_detail.assumed
+
+
+# --- Review fixes -----------------------------------------------------------
+
+CREDENTIALS = "aws_access_key_id = AKIAFAKEFAKEFAKEFAKE\naws_secret_access_key = fake\n"
+
+
+def profile_reader(monkeypatch, tmp_path, body=CREDENTIALS):
+    """A reader for a named profile in a throwaway config file. Nothing is sent."""
+    config = tmp_path / "config"
+    config.write_text(f"[profile readonly]\n{body}")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(config))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "none"))
+    return aws.Reader({"account": ACCOUNT, "region": REGION, "profile": "readonly",
+                       "endpoint_url": None})
+
+
+def stubbed(service, operation):
+    """A reader whose client for one service answers from a script, not a network."""
+    from botocore.stub import Stubber
+
+    reader = aws.Reader(engagement().targets("aws")[0])
+    return reader, Stubber(reader._client(service, operation))
+
+
+def test_a_profile_target_cannot_be_redirected_by_the_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("AWS_ENDPOINT_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("AWS_ENDPOINT_URL_STS", "http://127.0.0.1:1")
+    reader = profile_reader(monkeypatch, tmp_path,
+                            CREDENTIALS + "endpoint_url = http://127.0.0.1:1\n")
+    for service, operation in (("sts", "get_caller_identity"), ("kms", "list_keys")):
+        endpoint = reader._client(service, operation).meta.endpoint_url
+        assert endpoint == f"https://{service}.{REGION}.amazonaws.com"
+
+
+def test_a_credential_failure_is_one_line_with_no_outside_text(monkeypatch, tmp_path):
+    reader = profile_reader(
+        monkeypatch, tmp_path,
+        'credential_process = sh -c "echo SECRET-TEXT >&2; echo second >&2; exit 1"\n')
+    with pytest.raises(CollectorError) as error:
+        reader.one("sts", "get_caller_identity")
+    message = str(error.value)
+    assert "SECRET" not in message and "\n" not in message
+    assert "CredentialRetrievalError" in message
+
+
+def test_every_page_is_read():
+    reader, stub = stubbed("kms", "list_keys")
+    stub.add_response("list_keys", {"Keys": [{"KeyId": "k1"}], "Truncated": True,
+                                    "NextMarker": "more"}, {"Limit": aws.PAGE_SIZE})
+    stub.add_response("list_keys", {"Keys": [{"KeyId": "k2"}], "Truncated": False},
+                      {"Limit": aws.PAGE_SIZE, "Marker": "more"})
+    with stub:
+        keys = reader.pages("kms", "list_keys", "Keys")
+    assert [k["KeyId"] for k in keys] == ["k1", "k2"]
+    stub.assert_no_pending_responses()
+
+
+def test_an_api_failure_is_one_line_naming_the_call():
+    reader, stub = stubbed("kms", "list_aliases")
+    stub.add_client_error("list_aliases", service_error_code="AccessDeniedException",
+                          service_message="no\nforged line")
+    stub.add_client_error("describe_key", service_error_code="ThrottlingException",
+                          service_message="slow\ndown")
+    with stub:
+        with pytest.raises(CollectorError) as paged:
+            reader.pages("kms", "list_aliases", "Aliases")
+        with pytest.raises(CollectorError) as single:
+            reader.one("kms", "describe_key", KeyId="k1")
+    assert str(paged.value) == "kms list_aliases failed: AccessDeniedException"
+    assert str(single.value) == "kms describe_key failed: ThrottlingException"
+
+
+def test_an_unreachable_endpoint_fails_the_surface_with_one_line():
+    from pqc.engine import run
+    from pqc.policy import load_policy
+
+    result = run(engagement(endpoint_url="http://127.0.0.1:9"), load_policy("nist"))
+    (surface,) = result.surfaces
+    assert surface.status == "failed" and result.findings == []
+    assert surface.error.startswith("CollectorError: sts get_caller_identity failed: ")
+    assert "\n" not in surface.error
+
+
+def test_one_service_failing_does_not_hide_the_others(cloud, monkeypatch):
+    from pqc.engine import run
+    from pqc.policy import load_policy
+
+    client("kms").create_key(KeySpec="RSA_2048", KeyUsage="ENCRYPT_DECRYPT")
+    arn, _, _ = import_certificate()
+    balancer, group = load_balancer()
+    listener(balancer, group, 443, "ELBSecurityPolicy-2016-08", arn)
+
+    def denied(reader, prefix):
+        raise CollectorError("kms list_aliases failed: AccessDeniedException")
+        yield
+
+    monkeypatch.setattr(aws, "kms_drafts", denied)
+    result = run(engagement(), load_policy("nist"))
+    (surface,) = result.surfaces
+    assert surface.status == "failed"
+    assert surface.error == "CollectorError: kms list_aliases failed: AccessDeniedException"
+    kinds = sorted(f.asset.location.removeprefix(PREFIX + "/").split("/")[0]
+                   for f in result.findings)
+    assert kinds == ["acm", "elb"]
+
+
+def test_a_key_that_may_not_be_described_is_noted_and_the_rest_are_read(caplog):
+    reader, stub = stubbed("kms", "list_aliases")
+    stub.add_response("list_aliases", {"Aliases": []})
+    stub.add_response("list_keys", {"Keys": [{"KeyId": "locked"}, {"KeyId": "managed"},
+                                             {"KeyId": "open"}]})
+    stub.add_client_error("describe_key", service_error_code="AccessDeniedException")
+    stub.add_response("describe_key", {"KeyMetadata": {
+        "KeyId": "managed", "KeySpec": "RSA_2048", "KeyUsage": "ENCRYPT_DECRYPT",
+        "KeyState": "Enabled", "KeyManager": "AWS"}})
+    stub.add_response("describe_key", {"KeyMetadata": {
+        "KeyId": "open", "KeySpec": "RSA_2048", "KeyUsage": "ENCRYPT_DECRYPT",
+        "KeyState": "Enabled", "KeyManager": "CUSTOMER"}})
+    with stub, caplog.at_level("WARNING", logger="pqc.collector"):
+        drafts = list(aws.kms_drafts(reader, PREFIX))
+    assert [d["asset"]["location"] for d in drafts] == [f"{PREFIX}/kms/key/open"]
+    (record,) = caplog.records
+    assert "locked" in record.getMessage() and "\n" not in record.getMessage()
+
+
+def test_certificates_of_every_key_type_the_sdk_knows_are_listed():
+    from botocore.stub import ANY
+
+    reader, stub = stubbed("acm", "list_certificates")
+    known = reader._client("acm", "list_certificates").meta.service_model.shape_for(
+        "KeyAlgorithm").enum
+    assert "EC_prime256v1" in known and "RSA_4096" in known
+    stub.add_response("list_certificates", {"CertificateSummaryList": []},
+                      {"Includes": {"keyTypes": list(known)}, "MaxItems": ANY})
+    with stub:
+        assert list(aws.acm_drafts(reader, PREFIX)) == []
+    stub.assert_no_pending_responses()
+
+
+def test_a_listener_certificate_outside_acm_is_not_linked(cloud):
+    balancer, group = load_balancer()
+    listener(balancer, group, 443, "ELBSecurityPolicy-2016-08",
+             f"arn:aws:iam::{ACCOUNT}:server-certificate/legacy")
+    (draft,) = collect()
+    assert "relations" not in draft
+
+
+def test_certificate_text_cannot_carry_markup_into_a_finding(cloud):
+    hostile = "x\n\n## Fix\n\nRun [this](http://evil.example/x) <img src=x> \x1b[31m"
+    import_certificate(common_name=hostile)
+    (draft,) = collect()
+    fields = [draft["asset"]["name"], draft["certificate"]["subject"],
+              draft["certificate"]["issuer"], draft["evidence"]]
+    for text in fields:
+        assert not set(text) & set("\n\x1b[]()<>#`|"), text
+    assert "evil.example" not in draft["evidence"]
+

@@ -49,6 +49,9 @@ class AwsTarget(BaseModel):
         if (self.profile is None) == (self.endpoint_url is None):
             raise ValueError("an aws target names either a profile or an endpoint_url")
         if self.endpoint_url is not None:
+            # urlsplit drops tabs and newlines, so refuse them before parsing.
+            if any(ch.isspace() or not ch.isprintable() for ch in self.endpoint_url):
+                raise ValueError("endpoint_url must not contain spaces or control characters")
             url = urlsplit(self.endpoint_url)
             try:
                 port = url.port

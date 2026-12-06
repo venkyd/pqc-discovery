@@ -255,3 +255,14 @@ def test_another_account_or_region_is_out_of_scope():
 def test_an_aws_target_that_is_not_safe_to_use_is_rejected(target):
     with pytest.raises(ValidationError):
         aws_engagement(**target)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://local\nhost:15000", "http://127.0.0.1:15000\n", "http://127.0.0.1:15000\t",
+     " http://127.0.0.1:15000", "http://127.0.0.1:15000 ", "http://127.0.0.1:\x0015000"],
+)
+def test_an_emulator_endpoint_with_whitespace_or_control_characters_is_rejected(url):
+    with pytest.raises(ValidationError):
+        aws_engagement(endpoint_url=url)
+

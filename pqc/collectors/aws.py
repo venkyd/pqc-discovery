@@ -7,6 +7,8 @@ calls in READ_ONLY: none of them returns key material or changes anything.
 """
 from __future__ import annotations
 
+import logging
+import re
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
@@ -29,18 +31,31 @@ READ_ONLY = frozenset({
 EMULATOR_KEY = "testing"
 PAGE_SIZE = 100
 _CONFIG = Config(connect_timeout=5, read_timeout=20, retries={"max_attempts": 2})
+# A real account is reached at AWS's own endpoints only: an endpoint override
+# in the environment or the profile is ignored.
+_REAL = _CONFIG.merge(Config(ignore_configured_endpoint_urls=True))
+log = logging.getLogger("pqc.collector")
 
 
 def _line(value: object) -> str:
     return "".join(ch if ch.isprintable() else "?" for ch in str(value))[:300]
 
 
+def _text(value: object) -> str:
+    """Text from the account (certificate names are free text) with anything
+    that could act as markup or a control character replaced."""
+    return re.sub(r"[^A-Za-z0-9 .,=*@:_/+-]", "?", str(value))[:200]
+
+
 def _failure(service: str, operation: str, exc: Exception) -> CollectorError:
+    """One line naming the call and the error code or type, never its message."""
     if isinstance(exc, ClientError):
         detail = exc.response.get("Error", {}).get("Code", "error")
     else:
         detail = type(exc).__name__
-    return CollectorError(f"{service} {operation} failed: {_line(detail)}")
+    error = CollectorError(f"{service} {operation} failed: {_line(detail)}")
+    error.code = detail
+    return error
 
 
 class Reader:
@@ -74,9 +89,14 @@ class Reader:
         if (service, operation) not in READ_ONLY:
             raise CollectorError(f"{service} {operation} is not a read-only call")
         if service not in self._clients:
-            self._clients[service] = self.session.client(
-                service, endpoint_url=self.endpoint, config=_CONFIG
-            )
+            try:
+                # Creating a client resolves credentials, which can fail.
+                self._clients[service] = self.session.client(
+                    service, endpoint_url=self.endpoint,
+                    config=_CONFIG if self.endpoint else _REAL,
+                )
+            except (BotoCoreError, ValueError) as exc:
+                raise _failure(service, operation, exc) from None
         self.calls.append((service, operation))
         return self._clients[service]
 
@@ -100,9 +120,11 @@ class Reader:
 _RSA = {"RSA_2048": 2048, "RSA_3072": 3072, "RSA_4096": 4096}
 _ECC = {"ECC_NIST_P256": 256, "ECC_NIST_P384": 384, "ECC_NIST_P521": 521,
         "ECC_SECG_P256K1": 256}
-_ML_DSA = {"ML_DSA_44": "ML-DSA-44", "ML_DSA_65": "ML-DSA-65", "ML_DSA_87": "ML-DSA-87"}
+_NAMED = {"ML_DSA_44": "ML-DSA-44", "ML_DSA_65": "ML-DSA-65", "ML_DSA_87": "ML-DSA-87",
+          "ML_KEM_512": "ML-KEM-512", "ML_KEM_768": "ML-KEM-768",
+          "ML_KEM_1024": "ML-KEM-1024", "ECC_NIST_EDWARDS25519": "Ed25519"}
 _USAGE = {"ENCRYPT_DECRYPT": "encryption", "SIGN_VERIFY": "signature",
-          "KEY_AGREEMENT": "key_exchange"}
+          "KEY_AGREEMENT": "key_exchange", "ENCAPSULATE_DECAPSULATE": "key_exchange"}
 
 
 def kms_crypto(metadata: dict) -> tuple[dict, str]:
@@ -115,8 +137,8 @@ def kms_crypto(metadata: dict) -> tuple[dict, str]:
         algorithm, size = "RSA", _RSA[spec]
     elif spec in _ECC:
         algorithm, size = ("ECDH" if function == "key_exchange" else "ECDSA"), _ECC[spec]
-    elif spec in _ML_DSA:
-        algorithm, size = _ML_DSA[spec], None
+    elif spec in _NAMED:
+        algorithm, size = _NAMED[spec], None
     else:
         algorithm, size, confidence = spec, None, "low"
     return {"function": function, "algorithm": algorithm, "key_size": size,
@@ -130,7 +152,15 @@ def kms_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
             aliases.setdefault(alias["TargetKeyId"], alias["AliasName"])
     for entry in reader.pages("kms", "list_keys", "Keys"):
         key_id = entry["KeyId"]
-        metadata = reader.one("kms", "describe_key", KeyId=key_id)["KeyMetadata"]
+        try:
+            metadata = reader.one("kms", "describe_key", KeyId=key_id)["KeyMetadata"]
+        except CollectorError as exc:
+            if getattr(exc, "code", None) != "AccessDeniedException":
+                raise
+            # A key policy can deny this whatever the role allows.
+            log.warning("KMS key %s may not be described (access denied); it is not "
+                        "in the inventory", _text(key_id))
+            continue
         spec = str(metadata.get("KeySpec", ""))
         if metadata.get("KeyManager") != "CUSTOMER":
             continue  # AWS-managed: not the customer's to change
@@ -149,9 +179,12 @@ def kms_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
         }
 
 
-# Without this filter the API lists only RSA 1024 and 2048 certificates.
-_ACM_KEY_TYPES = ["RSA_1024", "RSA_2048", "RSA_3072", "RSA_4096",
-                  "EC_prime256v1", "EC_secp384r1", "EC_secp521r1"]
+def _acm_key_types(reader: Reader) -> list:
+    """Every certificate key type the SDK knows. Without this filter the API
+    lists only RSA 1024 and 2048 certificates; a type newer than the SDK is
+    not listed at all."""
+    client = reader._client("acm", "list_certificates")
+    return list(client.meta.service_model.shape_for("KeyAlgorithm").enum)
 _CURVES = {"prime256v1": 256, "secp384r1": 384, "secp521r1": 521}
 
 
@@ -182,8 +215,9 @@ def _certificate_location(prefix: str, arn: str) -> str:
 
 
 def acm_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
+    key_types = _acm_key_types(reader)
     summaries = reader.pages("acm", "list_certificates", "CertificateSummaryList",
-                             Includes={"keyTypes": _ACM_KEY_TYPES})
+                             Includes={"keyTypes": key_types})
     for summary in summaries:
         arn = summary["CertificateArn"]
         detail = reader.one("acm", "describe_certificate", CertificateArn=arn)["Certificate"]
@@ -193,18 +227,18 @@ def acm_drafts(reader: Reader, prefix: str) -> Iterable[dict]:
         not_after = _day(detail["NotAfter"])
         yield {
             "asset": {"type": "tls_certificate",
-                      "name": str(detail.get("DomainName") or arn.rsplit("/", 1)[-1]),
+                      "name": _text(detail.get("DomainName") or arn.rsplit("/", 1)[-1]),
                       "environment": "aws", "location": _certificate_location(prefix, arn)},
             "crypto": {"function": "signature", "algorithm": algorithm, "key_size": size,
                        "protocol": None},
             "certificate": {
                 "not_before": _day(detail.get("NotBefore") or ""),
                 "not_after": not_after,
-                "issuer": str(detail.get("Issuer") or "unknown"),
-                "subject": str(detail.get("Subject") or "unknown"),
+                "issuer": _text(detail.get("Issuer") or "unknown"),
+                "subject": _text(detail.get("Subject") or "unknown"),
             },
-            "evidence": (f"ACM certificate for {detail.get('DomainName')}: KeyAlgorithm "
-                         f"{detail.get('KeyAlgorithm')}, not_after {not_after}"),
+            "evidence": (f"ACM certificate {arn.rsplit('/', 1)[-1]}: KeyAlgorithm "
+                         f"{_text(detail.get('KeyAlgorithm'))}, not_after {not_after}"),
             "confidence": confidence,
         }
 
@@ -263,9 +297,16 @@ class AwsCollector:
                     f"names {target['account']}; nothing was read"
                 )
             prefix = f"aws/{target['account']}/{target['region']}"
-            yield from kms_drafts(reader, prefix)
-            yield from acm_drafts(reader, prefix)
-            yield from elb_drafts(reader, prefix)
+            # Each service is read on its own, so a role that may not read one
+            # still yields the others; the surface is then reported failed.
+            failures = []
+            for drafts in (kms_drafts, acm_drafts, elb_drafts):
+                try:
+                    yield from drafts(reader, prefix)
+                except CollectorError as exc:
+                    failures.append(str(exc))
+            if failures:
+                raise CollectorError("; ".join(failures))
 
 
 register(AwsCollector())

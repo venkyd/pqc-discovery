@@ -45,7 +45,7 @@ the important one in the list.
 | Kubernetes | TLS secrets, issuers, the service-account signing key, image contents | The `k8s` collector | Service mesh configuration |
 | Keys, HSMs and key services | Key types, wrapping keys, rotation | None | Inventory by hand from the key service's own export |
 | Data at rest | Encrypted stores and backups, how data keys are wrapped | None | Plan by hand from storage and backup configuration |
-| Cloud provider services | Key service, certificate service, load balancer TLS policy | The `aws` collector: customer-managed asymmetric KMS keys, ACM certificates, and Application and Network Load Balancer listener policies | Other providers; CloudFront, API Gateway and Classic Load Balancers; symmetric keys are left out as not at risk; a listener's key exchange is inferred from its policy name, not observed |
+| Cloud provider services | Key service, certificate service, load balancer TLS policy | The `aws` collector: customer-managed asymmetric KMS keys, ACM certificates, and Application and Network Load Balancer listener policies | Other providers; CloudFront, API Gateway and Classic Load Balancers; symmetric keys are left out as not at risk; a listener's key exchange is inferred from its policy name, not observed; a KMS key whose key policy denies the role is noted and left out; a certificate key type newer than the installed SDK is not listed |
 | Mainframe, payment hardware, devices | Firmware and platform cryptography | None | The platform vendor's own discovery tool, brought in as a collector |
 | Suppliers | Cryptography inside products and services you do not run | None | Attestations, tracked by hand |
 

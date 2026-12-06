@@ -53,7 +53,9 @@ needs write access, and none records key material.
 The AWS collector is reached through a named profile, never through keys in
 the engagement file. Before it reads anything it checks that the credentials
 belong to the account the engagement names, and it can issue only the calls
-listed above. The lab uses a local emulator and no AWS account.
+listed above. It talks to AWS's own endpoints: an endpoint override in the
+environment or the profile is ignored. If one service may not be read, the
+others still are, and the surface is reported failed. The lab uses a local emulator and no AWS account.
 
 The Kubernetes credential deserves care. Reading a certificate out of a secret
 needs `get` on secrets, and that permission returns the whole Secret object,

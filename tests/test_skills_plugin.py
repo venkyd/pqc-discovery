@@ -32,3 +32,10 @@ def test_skill_file_has_matching_front_matter_and_loads(name):
     if name in ENGINE_SKILLS and name != "pqc-report":
         assert "data" in body.lower() and "never" in body.lower()
     assert len(body.split()) <= 500, f"{name} is {len(body.split())} words"
+
+
+def test_the_manifest_describes_both_kinds_of_skill():
+    manifest = json.loads(Path("skills/.claude-plugin/plugin.json").read_text())
+    for word in ("triage", "engagement", "plan", "collector"):
+        assert word in manifest["description"]
+    assert manifest["version"] == "0.2.0"

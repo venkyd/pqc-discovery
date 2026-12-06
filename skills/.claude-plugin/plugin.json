@@ -1,5 +1,5 @@
 {
   "name": "pqc-discovery",
-  "version": "0.1.0",
-  "description": "Judgment steps for post-quantum cryptography discovery: triage scanner hits, enrich findings with ownership, and write the report narrative."
+  "version": "0.2.0",
+  "description": "Post-quantum cryptography discovery. Engine steps: triage scanner hits, enrich findings with ownership, write the report narrative. Consultant workflows: scope an engagement, turn a ranked backlog into a phased migration plan, add a collector for a new surface."
 }

@@ -9,10 +9,9 @@ Design: `docs/superpowers/specs/2026-12-05-pqc-discovery-accelerator-design.md`
 
 ## Status
 
-Step 4 of 6: collectors for code, TLS endpoints, LDAP and Kubernetes; a
-CycloneDX CBOM; a queryable graph; deterministic scoring; three guarded model
-skills; a ranked report with issue drafts; a drift check against a committed
-baseline, run on pull requests and nightly. The migration blueprint follows.
+Step 5 of 6: the engine (collectors, CBOM, graph, scoring, drift check), six
+skills, and a migration blueprint for small, medium and large organisations.
+An AWS collector is the remaining, optional step.
 
 ## Requirements
 
@@ -34,6 +33,7 @@ baseline, run on pull requests and nightly. The migration blueprint follows.
 
 ```bash
 uv sync
+uv run pqc validate engagements/lab/engagement.yaml
 lab/up.sh
 uv run pqc run engagements/lab/engagement.yaml
 uv run pqc eval engagements/lab/engagement.yaml
@@ -97,6 +97,35 @@ at `model_budget_usd: 1.0`; a lab run costs a few cents.
 ```bash
 uv run pytest -m model     # skill evals against a real model
 ```
+
+## Taking it to an estate
+
+`blueprint/` is the method: [playbook](blueprint/playbook.md),
+[tiers](blueprint/tiers.md), [remediation patterns](blueprint/remediation-patterns.md),
+[adoption guide](blueprint/adoption-guide.md) and
+[engagement kit](blueprint/engagement-kit.md), with a
+[discovery guide](blueprint/discovery-guide.md), a
+[leadership brief](blueprint/leadership-brief.md), notes on
+[staying vendor neutral](blueprint/vendor-neutrality.md) and the
+[issues and roadblocks](blueprint/risks-and-roadblocks.md) to expect.
+Start at [blueprint/README.md](blueprint/README.md).
+
+An estate is one engagement file. `pqc validate` checks it and lists every
+target a run would contact, without contacting anything; attach that to the
+sign-off. The repo has two engagements over the same lab to show the shape:
+
+| Engagement | Tier | Collectors | Model |
+| --- | --- | --- | --- |
+| `engagements/lab/engagement.yaml` | small | code, tls, ldap, k8s | on |
+| `engagements/lab-perimeter/engagement.yaml` | medium | tls, ldap | off |
+
+Three skills in `skills/` support the people doing the work:
+
+| Skill | Use it to |
+| --- | --- |
+| `pqc-engagement` | Turn kickoff notes into an engagement file, leaving out what is not owned or authorised |
+| `pqc-migration-plan` | Turn the ranked backlog into phases, using the blueprint's patterns |
+| `pqc-add-collector` | Add a collector for a surface the tool does not read yet |
 
 ## Drift check
 

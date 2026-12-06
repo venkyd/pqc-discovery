@@ -342,6 +342,8 @@ def scan_config_files(repo: str) -> list[dict]:
                            "key_size": None, "protocol": protocol},
                 "evidence": f"{where}:{line}: {what}",
                 "confidence": confidence,
+                "enrichment": {"changeability": "configuration",
+                               "sources": ["changeability: a configuration file"]},
             })
     return drafts
 

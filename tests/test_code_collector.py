@@ -750,3 +750,11 @@ def test_a_directive_is_read_only_from_the_kind_of_file_it_belongs_to(tmp_path):
     assert [d["asset"]["location"] for d in drafts] == [
         "repo/ops/sshd_config.d/10-kex.conf#ssh-kex-1"]
     assert "hunter2" not in str(drafts)
+
+
+def test_a_finding_in_a_configuration_file_is_a_configuration_change(tmp_path):
+    repo = config_repo(tmp_path, {"nginx.conf": "ssl_ecdh_curve prime256v1;\n",
+                                  "Dockerfile": "ENV GODEBUG=tlsmlkem=0\n"})
+    for draft in code.scan_config_files(repo):
+        assert draft["enrichment"] == {"changeability": "configuration",
+                                       "sources": ["changeability: a configuration file"]}

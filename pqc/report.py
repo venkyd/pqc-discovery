@@ -137,6 +137,29 @@ def build_report(engagement: Engagement, run_id: str, surfaces: list, findings: 
             lines += ["", "Notes on the top items (written by a model):", ""]
             lines += [f"- `{f.id}`: {narrative.items[f.id]}" for f in noted]
 
+    quick = [f for f in ranked if f.crypto.quantum_risk == "hndl"
+             and f.score_detail.effort == "low"
+             and "changeability" not in f.score_detail.assumed]
+    if quick:
+        lines += ["", "## Quick wins", "",
+                  "Classical key exchange that a configuration change can move to a hybrid "
+                  "group. Start here:", ""]
+        lines += [f"- `{_cell(f.asset.location)}`: {_cell(_crypto(f))}, score {f.score} "
+                  f"(`{f.id}`)" for f in quick]
+
+    slow = [f for f in ranked if f.crypto.quantum_risk == "signature"]
+    if slow:
+        lines += ["", "## Signatures, certificates and identity", "",
+                  "This is a separate and slower track: it depends on certificate "
+                  "authorities, identity providers and every party that verifies. Plan it "
+                  "on its own timeline; the dates are when each certificate expires.", "",
+                  "| # | Score | Asset | Cryptography | Expires | Finding |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+        for position, f in enumerate(slow, 1):
+            expires = f.certificate.not_after if f.certificate else "-"
+            lines.append(f"| {position} | {f.score} | `{_cell(f.asset.location)}` | "
+                         f"{_cell(_crypto(f))} | {_cell(expires)} | `{f.id}` |")
+
     if ranked:
         held = sorted((f for f in ranked if f.commitment is not None),
                       key=lambda f: (f.commitment.by, f.id))

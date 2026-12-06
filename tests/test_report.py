@@ -309,3 +309,22 @@ def test_a_commitment_owner_cannot_add_markup_and_an_issue_draft_carries_it():
     assert "<b>" not in report(findings) and "[x](http" not in report(findings)
     (issue,) = draft_issues(scored(committed(kex()))).values()
     assert "**Committed:** platform team, path `tls-key-exchange`, by 2027-03-31" in issue
+
+
+def test_quick_wins_are_classical_key_exchange_a_configuration_change_can_fix():
+    easy = kex(exposure="internet", changeability="configuration")
+    hard = kex(location="tls/b:443/key-exchange", exposure="internet", changeability="vendor")
+    unknown = kex(location="tls/c:443/key-exchange", exposure="internet")
+    text = report(scored(easy, hard, unknown, cert()))
+    section = text.split("## Quick wins")[1].split("\n## ")[0]
+    assert "`tls/a:443/key-exchange`" in section
+    assert "tls/b:443" not in section and "tls/c:443" not in section and "cert/0" not in section
+    assert "## Quick wins" not in report(scored(hard, cert()))
+
+
+def test_signatures_and_certificates_are_listed_as_their_own_track():
+    text = report(scored(kex(), cert(), cert(location="tls/b:443/cert/0")))
+    section = text.split("## Signatures, certificates and identity")[1].split("\n## ")[0]
+    assert "| 1 | 60.0 | `tls/a:443/cert/0` | RSA 2048 | 2036-01-01 |" in section
+    assert "`tls/b:443/cert/0`" in section and "key-exchange" not in section
+    assert "## Signatures, certificates and identity" not in report(scored(kex()))

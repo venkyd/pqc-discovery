@@ -373,26 +373,6 @@ uv run pytest -m lab     # end to end, needs lab/up.sh
 uv run pytest -m model   # skill evals, call a real model
 ```
 
-## Related work
-
-These open-source projects cover related parts of PQC discovery and
-migration.
-
-- [PostQuant](https://github.com/postquantdev/postquant) scans code and TLS,
-  grades findings, and exports CycloneDX CBOM and SARIF reports.
-- [CBOMkit](https://github.com/cbomkit/cbomkit) generates, stores and visualizes
-  cryptographic inventories and evaluates them against policies.
-- [quantum-safe](https://github.com/DrCintas/quantum-safe) is an agent skill for
-  planning, implementing and testing code-level PQC migrations.
-
-`pqc-discovery` focuses on the engagement around the inventory. It brings
-coverage gaps, declared asset context, versioned risk scoring, owner
-commitments and baseline comparison into the same workflow.
-
-The weak-cryptography and pinned-configuration checks were prompted by a
-comparison with the quantum-safe agent skill by Alvaro Cintas
-(github.com/DrCintas/quantum-safe, MIT). No code or text was taken from it.
-
 ## Responsible use
 
 This tool is for finding weak cryptography in systems you own or are

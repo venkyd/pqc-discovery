@@ -406,3 +406,15 @@ def test_validate_says_a_cluster_run_also_contacts_image_registries(tmp_path, ca
     assert main(["validate", str(path)]) == 0
     out = capsys.readouterr().out
     assert "also contacts: the registry of each pod image in these namespaces" in out
+
+
+def test_a_bad_accepted_file_stops_the_run_before_anything_is_contacted(tmp_path, capsys, monkeypatch):
+    from pqc import cli
+
+    (tmp_path / "engagement.yaml").write_text(
+        "name: acme\ntier: small\npolicy_profile: nist\nmodel_mode: \"off\"\n"
+        "scope:\n  tls: [\"localhost:1\"]\ncollectors: [tls]\n")
+    (tmp_path / "accepted.yaml").write_text("accepted:\n  - finding: nope\n")
+    monkeypatch.setattr(cli, "run", lambda *a, **k: pytest.fail("the run started"))
+    assert cli.main(["run", str(tmp_path / "engagement.yaml")]) == 2
+    assert "accepted.yaml" in capsys.readouterr().err

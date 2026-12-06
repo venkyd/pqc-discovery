@@ -6,8 +6,10 @@ note and the findings as they were; scoring always runs, in code.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Optional
 
+from pqc.accept import apply
 from pqc.agents import Runner
 from pqc.engagement import Engagement
 from pqc.enrich import enrich
@@ -29,7 +31,9 @@ class Assessment:
 
 
 def assess(findings: list[Finding], engagement: Engagement, policy: Policy,
-           runner: Optional[Runner] = None, top: int = 10) -> Assessment:
+           runner: Optional[Runner] = None, top: int = 10, *,
+           accepted=(), today: Optional[date] = None,
+           examined=frozenset()) -> Assessment:
     notes: list[str] = []
     if runner is None:
         notes.append(MODEL_OFF)
@@ -39,6 +43,9 @@ def assess(findings: list[Finding], engagement: Engagement, policy: Policy,
         findings, more = enrich(findings, engagement, runner)
         notes += more
     scored = sorted(score_findings(findings, policy), key=lambda f: f.id)
+    if accepted:
+        scored, more = apply(scored, list(accepted), today or date.today(), set(examined))
+        notes += more
     narrative = None
     if runner is not None:
         narrative, more = narrate(backlog(scored)[:top], engagement, runner)

@@ -66,9 +66,14 @@ def is_dismissed(finding: Finding) -> bool:
     return finding.triage is not None and finding.triage.verdict == "false_positive"
 
 
+def is_accepted(finding: Finding) -> bool:
+    return finding.accepted is not None
+
+
 def backlog(findings: list[Finding]) -> list[Finding]:
     """What needs action, highest priority first."""
-    return rank([f for f in findings if f.score and not is_dismissed(f)])
+    return rank([f for f in findings
+                 if f.score and not is_dismissed(f) and not is_accepted(f)])
 
 
 def build_report(engagement: Engagement, run_id: str, surfaces: list, findings: list[Finding],
@@ -88,6 +93,9 @@ def build_report(engagement: Engagement, run_id: str, surfaces: list, findings: 
     ]
     summary = f"{len(findings)} findings from {ok} of {len(surfaces)} surfaces. {len(ranked)} need action"
     summary += f"; {len(assumed)} of those are ranked using assumed values." if assumed else "."
+    accepted = [f for f in findings if is_accepted(f)]
+    if accepted:
+        summary += f" {len(accepted)} accepted with a recorded reason."
     lines += [summary, ""]
     if narrative and narrative.summary:
         lines += ["_The paragraphs below were written by a model from the ranked data. "
@@ -165,6 +173,17 @@ def build_report(engagement: Engagement, run_id: str, surfaces: list, findings: 
                   "Triage judged these to be false positives. A person should confirm before "
                   "they are closed:", ""]
         lines += [f"- `{_cell(f.asset.location)}` (`{f.id}`)" for f in dismissed]
+
+    if accepted:
+        lines += ["", "## Accepted", "",
+                  "Someone accepted these with a recorded reason. They stay in the "
+                  "inventory and are not in the backlog:", ""]
+        for f in accepted:
+            until = f", until {_cell(f.accepted.until)}" if f.accepted.until else ""
+            lines.append(
+                f"- `{_cell(f.asset.location)}` (`{f.id}`): {_cell(f.accepted.reason)} "
+                f"Accepted by {_cell(f.accepted.by)}{until}."
+            )
 
     if notes:
         lines += ["", "## Notes", ""]

@@ -97,6 +97,15 @@ class Triage(_Strict):
     original_algorithm: str = Field(min_length=1)
 
 
+class Accepted(_Strict):
+    """Someone accepted this finding, with a reason. It stays in the inventory
+    and leaves the backlog."""
+
+    reason: str = Field(min_length=1)
+    by: str = Field(min_length=1)
+    until: Optional[str] = None
+
+
 def stable_id(
     collector: str,
     location: str,
@@ -126,6 +135,7 @@ class Finding(_Strict):
     score: Optional[float] = None
     score_detail: Optional[ScoreDetail] = None
     triage: Optional[Triage] = None
+    accepted: Optional[Accepted] = None
 
     @model_validator(mode="after")
     def _id_matches_contents(self) -> "Finding":

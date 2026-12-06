@@ -10,6 +10,7 @@ from typing import Optional
 
 import pqc.collectors  # noqa: F401  (registers built-in collectors)
 from pqc import drift, graph
+from pqc.accept import AcceptError, load_accepted
 from pqc.agents import AgentLog, Runner, SdkRunner
 from pqc.assess import assess
 from pqc.cbom import build_cbom
@@ -43,23 +44,27 @@ def _cmd_run(args: argparse.Namespace) -> int:
             raise PolicyError(f"policy profile {policy.profile!r} has no scoring section")
         for name in engagement.collectors:
             get(name)
+        acceptances = load_accepted(Path(args.engagement).parent / "accepted.yaml")
         result = run(engagement, policy, only=args.only)
-    except (EngagementError, PolicyError, UnknownCollector) as exc:
+    except (EngagementError, PolicyError, UnknownCollector, AcceptError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    examined = {s.collector for s in result.surfaces if s.status == "ok"}
+    marking = {"accepted": acceptances, "examined": examined}
     out_dir = _out_dir(args.engagement)
     out_dir.mkdir(parents=True, exist_ok=True)
     interrupted = False
     try:
         assessment = assess(
-            result.findings, engagement, policy, make_runner(engagement, out_dir, args.no_model)
+            result.findings, engagement, policy, make_runner(engagement, out_dir, args.no_model),
+            **marking,
         )
     except (Exception, KeyboardInterrupt) as exc:
         # Whatever goes wrong in a model step, the scan itself is kept: fall
         # back to the outputs that need no model.
         interrupted = isinstance(exc, KeyboardInterrupt)
-        assessment = assess(result.findings, engagement, policy, None)
+        assessment = assess(result.findings, engagement, policy, None, **marking)
         why = "were interrupted" if interrupted else f"failed ({type(exc).__name__})"
         assessment.notes = [
             f"the model steps {why}: triage and enrichment were not applied and the report "

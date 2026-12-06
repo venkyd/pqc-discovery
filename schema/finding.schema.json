@@ -1,5 +1,39 @@
 {
   "$defs": {
+    "Accepted": {
+      "additionalProperties": false,
+      "description": "Someone accepted this finding, with a reason. It stays in the inventory\nand leaves the backlog.",
+      "properties": {
+        "by": {
+          "minLength": 1,
+          "title": "By",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until"
+        }
+      },
+      "required": [
+        "reason",
+        "by"
+      ],
+      "title": "Accepted",
+      "type": "object"
+    },
     "Asset": {
       "additionalProperties": false,
       "properties": {
@@ -352,6 +386,17 @@
   },
   "additionalProperties": false,
   "properties": {
+    "accepted": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Accepted"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "asset": {
       "$ref": "#/$defs/Asset"
     },

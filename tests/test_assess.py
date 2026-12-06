@@ -87,3 +87,15 @@ def test_findings_come_back_sorted_by_id(tmp_path):
     extra = Finding.model_validate(finding_dict())
     result = assess([wrapped(), extra], engagement(tmp_path), load_policy("nist"), Skills())
     assert [f.id for f in result.findings] == sorted(f.id for f in result.findings)
+def test_accepted_findings_are_marked_before_the_backlog_is_built(tmp_path):
+    from datetime import date
+
+    from pqc.accept import Acceptance
+    from pqc.report import backlog
+
+    finding = wrapped()
+    entry = Acceptance(finding=finding.id, reason="A test double, not shipped.", by="qa")
+    result = assess([finding], engagement(tmp_path), load_policy("nist"),
+                    accepted=[entry], today=date(2026, 12, 6), examined={"code"})
+    assert result.findings[0].accepted.by == "qa"
+    assert backlog(result.findings) == []

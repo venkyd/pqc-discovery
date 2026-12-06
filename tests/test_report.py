@@ -227,3 +227,34 @@ def test_a_pre_standard_algorithm_needs_action_and_says_what():
     assert "| Pre-standard PQC (a draft of ML-KEM, ML-DSA or SLH-DSA) | 1 |" in text
     (issue,) = [body for name, body in draft_issues(findings).items() if name.startswith("02-")]
     assert "final standard" in issue
+
+
+def accepted_md5(reason="Names cache entries; protects nothing."):
+    return finding_dict(
+        collector="code", location="repo/payments/cache.py#md5-hash-1", function="hash",
+        algorithm="MD5", key_size=None, quantum_risk="weakened", policy_rule="nist/weak-hash",
+        asset_type="source_code", confidence="medium",
+        accepted={"reason": reason, "by": "platform team", "until": "2027-12-31"},
+    )
+
+
+def test_an_accepted_finding_leaves_the_backlog_and_is_listed_with_its_reason():
+    findings = scored(accepted_md5(), kex())
+    assert [f.asset.location for f in backlog(findings)] == ["tls/a:443/key-exchange"]
+    assert len(draft_issues(findings)) == 1
+    text = report(findings)
+    assert "2 findings from 1 of 2 surfaces. 1 need action" in text
+    assert "1 accepted with a recorded reason." in text
+    section = text[text.index("## Accepted"):]
+    assert "repo/payments/cache.py#md5-hash-1" in section
+    assert "Names cache entries; protects nothing. Accepted by platform team, until 2027-12-31." in section
+    assert "| Weakened symmetric key or hash | 1 |" in text
+
+
+def test_a_reason_cannot_add_markup_to_the_report():
+    text = report(scored(accepted_md5(reason="see [here](http://evil.example) <b>now</b>")))
+    assert "[here](http" not in text and "<b>" not in text
+
+
+def test_no_accepted_section_when_nothing_is_accepted():
+    assert "## Accepted" not in report(scored(kex()))

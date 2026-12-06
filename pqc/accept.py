@@ -44,27 +44,39 @@ class _File(BaseModel):
     accepted: list[Acceptance] = Field(default_factory=list)
 
 
-def load_accepted(path: Path) -> list[Acceptance]:
+def read_side_file(path: Path, name: str) -> Optional[object]:
+    """Parsed YAML of a file kept beside the engagement file. None when the
+    file is absent, empty, or holds its heading with no entries."""
     path = Path(path)
     if not path.is_file():
-        return []
+        return None
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
-            raise AcceptError(f"accepted.yaml at {path} is larger than {MAX_FILE_BYTES} bytes")
+            raise AcceptError(f"{name} at {path} is larger than {MAX_FILE_BYTES} bytes")
         data = yaml.safe_load(path.read_text())
     except (yaml.YAMLError, UnicodeDecodeError, OSError, RecursionError) as exc:
-        raise AcceptError(
-            f"accepted.yaml at {path} could not be read: {type(exc).__name__}") from None
-    if data is None or data == {"accepted": None}:
-        return []  # an empty file, or the heading with no entries under it
+        raise AcceptError(f"{name} at {path} could not be read: {type(exc).__name__}") from None
+    if isinstance(data, dict) and len(data) == 1 and next(iter(data.values())) is None:
+        return None
+    return data
+
+
+def first_problem(exc: ValidationError) -> str:
+    """The first validation problem, without the input: it can be huge, and it
+    is outside text."""
+    first = exc.errors(include_input=False, include_url=False)[0]
+    where = ".".join(str(part) for part in first["loc"]) or "the file"
+    return f"{where}: {first['msg']}".replace("\n", " ")[:400]
+
+
+def load_accepted(path: Path) -> list[Acceptance]:
+    data = read_side_file(path, "accepted.yaml")
+    if data is None:
+        return []
     try:
         entries = _File.model_validate(data).accepted
     except ValidationError as exc:
-        # The input is left out of the message: it can be huge, and it is outside text.
-        first = exc.errors(include_input=False, include_url=False)[0]
-        where = ".".join(str(part) for part in first["loc"]) or "the file"
-        raise AcceptError(
-            f"accepted.yaml at {path} is invalid: {where}: {first['msg']}"[:500]) from None
+        raise AcceptError(f"accepted.yaml at {path} is invalid: {first_problem(exc)}") from None
     seen: set[str] = set()
     for entry in entries:
         if entry.finding in seen:

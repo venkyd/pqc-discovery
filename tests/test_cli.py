@@ -455,3 +455,44 @@ def test_validate_prints_what_the_engagement_declares_about_assets(tmp_path, cap
     assert main(["validate", str(path)]) == 0
     out = capsys.readouterr().out
     assert "declared for tls/a:1: owner platform, shelf_life_years 7" in out
+
+
+def test_run_applies_the_commitments_file_beside_the_engagement(tmp_path, fake):
+    fake()
+    path = write_engagement(tmp_path)
+    assert main(["run", str(path)]) == 0
+    first, _ = json.loads((tmp_path / "out" / "findings.json").read_text())
+    (tmp_path / "commitments.yaml").write_text(yaml.safe_dump({"commitments": [
+        {"finding": first["id"], "owner": "ops", "path": "certificate", "by": "2020-01-01"}]}))
+    assert main(["run", str(path)]) == 0
+    findings = json.loads((tmp_path / "out" / "findings.json").read_text())
+    assert [f["commitment"] is not None for f in findings] == [True, False]
+    assert findings[0]["commitment"]["overdue"] is True
+    text = (tmp_path / "out" / "report.md").read_text()
+    assert "| **overdue** |" in text and "1 commitment is past its date" in text
+
+
+def test_a_bad_commitments_file_stops_the_run_before_anything_is_contacted(tmp_path, capsys, monkeypatch):
+    from pqc import cli
+
+    path = write_engagement(tmp_path, collectors=["tls"])
+    (tmp_path / "commitments.yaml").write_text("commitments:\n  - finding: nope\n")
+    monkeypatch.setattr(cli, "run", lambda *a, **k: pytest.fail("the run started"))
+    assert cli.main(["run", str(path)]) == 2
+    assert "commitments.yaml" in capsys.readouterr().err
+
+
+def test_validate_checks_and_counts_the_side_files(tmp_path, capsys):
+    path = write_engagement(tmp_path, collectors=["tls"])
+    (tmp_path / "accepted.yaml").write_text(yaml.safe_dump({"accepted": [
+        {"finding": "tls:0123456789ab", "reason": "Decommissioned in March.", "by": "ops"}]}))
+    (tmp_path / "commitments.yaml").write_text(yaml.safe_dump({"commitments": [
+        {"finding": "tls:0123456789ac", "owner": "ops", "path": "certificate",
+         "by": "2027-01-01"}]}))
+    assert main(["validate", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "accepted.yaml: 1 finding accepted" in out
+    assert "commitments.yaml: 1 commitment" in out
+    (tmp_path / "commitments.yaml").write_text("commitments:\n  - finding: nope\n")
+    assert main(["validate", str(path)]) == 2
+    assert "commitments.yaml" in capsys.readouterr().err

@@ -265,3 +265,47 @@ def test_who_accepted_and_until_when_cannot_add_markup_either():
     record["accepted"].update(by="<b>ops</b> [x](http://evil.example)", until="`2027`")
     text = report(scored(record))
     assert "<b>" not in text and "[x](http" not in text and "until `2027`" not in text
+
+
+def committed(record, by="2027-03-31", overdue=False, owner="platform team"):
+    return {**record, "commitment": {"owner": owner, "path": "tls-key-exchange",
+                                     "by": by, "overdue": overdue}}
+
+
+def test_the_report_says_who_has_committed_to_what_by_when():
+    findings = scored(committed(kex()), cert())
+    text = report(findings)
+    section = text[text.index("## Commitments"):].split("\n## ")[0]
+    assert "1 of 2 backlog items have an owner, a migration path and a date." in section
+    assert "| 2027-03-31 | platform team | `tls-key-exchange` | `tls/a:443/key-exchange` |" in section
+    assert "overdue" not in section
+    assert "No commitment yet, highest ranked first: `tls/a:443/cert/0`" in section
+
+
+def test_an_overdue_commitment_is_marked_and_counted():
+    findings = scored(committed(kex(), by="2026-11-30", overdue=True))
+    section = report(findings).split("## Commitments")[1].split("\n## ")[0]
+    assert "1 of 1 backlog items have an owner, a migration path and a date. 1 is past its date." in section
+    assert "| 2026-11-30 | platform team | `tls-key-exchange` | `tls/a:443/key-exchange` |" in section
+    assert "| **overdue** |" in section
+
+
+def test_a_backlog_with_no_commitments_says_so_and_points_at_the_file():
+    section = report(scored(kex())).split("## Commitments")[1].split("\n## ")[0]
+    assert "0 of 1 backlog items have an owner, a migration path and a date." in section
+    assert "`commitments.yaml`" in section
+    assert "## Commitments" not in report(scored(hybrid()))
+
+
+def test_an_accepted_finding_is_not_an_open_commitment():
+    record = committed(accepted_md5())
+    text = report(scored(record, kex()))
+    section = text.split("## Commitments")[1].split("\n## ")[0]
+    assert "0 of 1 backlog items" in section and "cache.py" not in section
+
+
+def test_a_commitment_owner_cannot_add_markup_and_an_issue_draft_carries_it():
+    findings = scored(committed(kex(), owner="<b>ops</b> [x](http://evil.example)"))
+    assert "<b>" not in report(findings) and "[x](http" not in report(findings)
+    (issue,) = draft_issues(scored(committed(kex()))).values()
+    assert "**Committed:** platform team, path `tls-key-exchange`, by 2027-03-31" in issue

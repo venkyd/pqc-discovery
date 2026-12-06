@@ -11,6 +11,7 @@ from typing import Optional
 import pqc.collectors  # noqa: F401  (registers built-in collectors)
 from pqc import drift, graph
 from pqc.accept import AcceptError, load_accepted
+from pqc.commitments import load_commitments
 from pqc.agents import AgentLog, Runner, SdkRunner
 from pqc.assess import assess
 from pqc.cbom import build_cbom
@@ -45,13 +46,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
         for name in engagement.collectors:
             get(name)
         acceptances = load_accepted(Path(args.engagement).parent / "accepted.yaml")
+        pledges = load_commitments(Path(args.engagement).parent / "commitments.yaml")
         result = run(engagement, policy, only=args.only)
     except (EngagementError, PolicyError, UnknownCollector, AcceptError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
     examined = {s.collector for s in result.surfaces if s.status == "ok"}
-    marking = {"accepted": acceptances, "examined": examined}
+    marking = {"accepted": acceptances, "commitments": pledges, "examined": examined}
     out_dir = _out_dir(args.engagement)
     out_dir.mkdir(parents=True, exist_ok=True)
     interrupted = False
@@ -219,7 +221,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         if policy.scoring is None:
             raise PolicyError(f"policy profile {policy.profile!r} has no scoring section")
         collectors = [get(name) for name in engagement.collectors]
-    except (EngagementError, PolicyError, UnknownCollector) as exc:
+        beside = Path(args.engagement).parent
+        acceptances = load_accepted(beside / "accepted.yaml")
+        pledges = load_commitments(beside / "commitments.yaml")
+    except (EngagementError, PolicyError, UnknownCollector, AcceptError) as exc:
         # One line: the message quotes text from the file being checked.
         print(f"error: {plain(exc)}", file=sys.stderr)
         return 2
@@ -248,6 +253,11 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         said = ", ".join(f"{name} {plain(value)}"
                          for name, value in facts.model_dump(exclude_none=True).items())
         print(f"declared for {plain(location)}: {said}")
+    if acceptances:
+        print(f"accepted.yaml: {len(acceptances)} finding{'s' if len(acceptances) != 1 else ''} "
+              "accepted and held out of the backlog")
+    if pledges:
+        print(f"commitments.yaml: {len(pledges)} commitment{'s' if len(pledges) != 1 else ''}")
     if engagement.model_mode == "on":
         print(
             f"model: on ({plain(engagement.model)}, budget ${engagement.model_budget_usd:g} a run). "

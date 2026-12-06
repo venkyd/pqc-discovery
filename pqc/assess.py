@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
 
+from pqc import commitments as commit
 from pqc.accept import apply
 from pqc.agents import Runner
 from pqc.engagement import Engagement
@@ -32,7 +33,7 @@ class Assessment:
 
 def assess(findings: list[Finding], engagement: Engagement, policy: Policy,
            runner: Optional[Runner] = None, top: int = 10, *,
-           accepted=(), today: Optional[date] = None,
+           accepted=(), commitments=(), today: Optional[date] = None,
            examined=frozenset()) -> Assessment:
     notes: list[str] = []
     if runner is None:
@@ -45,6 +46,10 @@ def assess(findings: list[Finding], engagement: Engagement, policy: Policy,
     scored = sorted(score_findings(findings, policy), key=lambda f: f.id)
     if accepted:
         scored, more = apply(scored, list(accepted), today or date.today(), set(examined))
+        notes += more
+    if commitments:
+        scored, more = commit.apply(scored, list(commitments), today or date.today(),
+                                    set(examined))
         notes += more
     narrative = None
     if runner is not None:

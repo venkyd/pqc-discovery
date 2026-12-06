@@ -106,6 +106,16 @@ class Accepted(_Strict):
     until: Optional[str] = None
 
 
+class Committed(_Strict):
+    """Someone has committed to change this: who, by which remediation
+    pattern, and by when."""
+
+    owner: str = Field(min_length=1)
+    path: str = Field(min_length=1)
+    by: str = Field(min_length=1)
+    overdue: bool = False
+
+
 def stable_id(
     collector: str,
     location: str,
@@ -136,6 +146,7 @@ class Finding(_Strict):
     score_detail: Optional[ScoreDetail] = None
     triage: Optional[Triage] = None
     accepted: Optional[Accepted] = None
+    commitment: Optional[Committed] = None
 
     @model_validator(mode="after")
     def _id_matches_contents(self) -> "Finding":

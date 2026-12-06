@@ -244,3 +244,9 @@ def test_the_blueprint_describes_the_aws_collector_and_its_gaps():
                    "elasticloadbalancing:DescribeListeners", "sts:GetCallerIdentity"):
         assert action in row, action
     assert "stretch goal" not in read("discovery-guide.md")
+
+
+def test_a_commitment_path_is_a_remediation_pattern():
+    from pqc.commitments import PATHS
+
+    assert list(PATHS) == PATTERNS

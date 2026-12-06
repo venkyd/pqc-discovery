@@ -137,6 +137,31 @@ def build_report(engagement: Engagement, run_id: str, surfaces: list, findings: 
             lines += ["", "Notes on the top items (written by a model):", ""]
             lines += [f"- `{f.id}`: {narrative.items[f.id]}" for f in noted]
 
+    if ranked:
+        held = sorted((f for f in ranked if f.commitment is not None),
+                      key=lambda f: (f.commitment.by, f.id))
+        late = sum(1 for f in held if f.commitment.overdue)
+        line = (f"{len(held)} of {len(ranked)} backlog items have an owner, a migration "
+                "path and a date.")
+        if late:
+            line += f" {late} {'is' if late == 1 else 'are'} past {'its' if late == 1 else 'their'} date."
+        lines += ["", "## Commitments", "", line]
+        if held:
+            lines += ["", "| By | Owner | Path | Asset | Finding | |",
+                      "| --- | --- | --- | --- | --- | --- |"]
+            for f in held:
+                lines.append(
+                    f"| {_cell(f.commitment.by)} | {_cell(f.commitment.owner)} | "
+                    f"`{_cell(f.commitment.path)}` | `{_cell(f.asset.location)}` | `{f.id}` | "
+                    f"{'**overdue**' if f.commitment.overdue else ''} |")
+        open_items = [f for f in ranked if f.commitment is None]
+        if not held:
+            lines += ["", "Record each one in `commitments.yaml`, beside the engagement file."]
+        elif open_items:
+            shown_open = ", ".join(f"`{_cell(f.asset.location)}`" for f in open_items[:5])
+            lines += ["", f"No commitment yet, highest ranked first: {shown_open}"
+                      + (f", and {len(open_items) - 5} more." if len(open_items) > 5 else ".")]
+
     if assumed:
         lines += [
             "", "## Assumptions", "",
@@ -211,6 +236,10 @@ def draft_issues(findings: list[Finding], narrative: Optional[Narrative] = None,
             f"**Owner:** {_cell(f.enrichment.owner)}",
             f"**Evidence:** {f.evidence}",
         ]
+        if f.commitment is not None:
+            lines.append(f"**Committed:** {_cell(f.commitment.owner)}, path "
+                         f"`{_cell(f.commitment.path)}`, by {_cell(f.commitment.by)}"
+                         + (" (overdue)" if f.commitment.overdue else ""))
         if f.score_detail.assumed:
             lines.append(f"**Assumed (unknown, policy default used):** "
                          f"{', '.join(f.score_detail.assumed)}")

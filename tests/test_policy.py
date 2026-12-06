@@ -123,3 +123,12 @@ def test_broken_ciphers_and_weak_hashes_are_weakened(nist, algorithm, function, 
 
 def test_strong_hashes_are_not_findings_of_the_policy(nist):
     assert nist.classify("SHA-256", "hash", None) == ("unknown", "nist/unmatched")
+
+
+@pytest.mark.parametrize(
+    "algorithm,function",
+    [("Kyber768", "key_exchange"), ("X25519Kyber768Draft00", "key_exchange"),
+     ("Dilithium3", "signature"), ("SPHINCS+", "signature"), ("kyber", "unknown")],
+)
+def test_draft_pqc_names_are_pre_standard(nist, algorithm, function):
+    assert nist.classify(algorithm, function, None) == ("pre_standard", "nist/pre-standard-pqc")

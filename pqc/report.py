@@ -19,6 +19,7 @@ RISK_LABEL = {
     "signature": "Classical signature",
     "no_pqc_support": "Library that cannot do PQC",
     "weakened": "Weakened symmetric key or hash",
+    "pre_standard": "Pre-standard PQC (a draft of ML-KEM, ML-DSA or SLH-DSA)",
     "unknown": "Could not be classified",
     "hybrid": "Hybrid (classical with PQC)",
     "pqc": "PQC",
@@ -32,6 +33,8 @@ NEXT_STEP = {
     "no_pqc_support": "Upgrade this library to a version that supports PQC. Everything "
                       "built on it is blocked until then.",
     "weakened": "Move to a 256-bit symmetric key or a longer hash.",
+    "pre_standard": "Move to the final standard (ML-KEM, ML-DSA or SLH-DSA). The draft "
+                    "does not interoperate with it and libraries are removing it.",
     "unknown": "Establish which algorithm is in use, then classify it.",
 }
 

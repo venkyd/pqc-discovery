@@ -140,6 +140,7 @@
             "hndl",
             "signature",
             "weakened",
+            "pre_standard",
             "hybrid",
             "pqc",
             "no_pqc_support",

@@ -209,3 +209,21 @@ def test_what_triage_resolved_is_listed_even_when_it_needs_no_action():
 
 def test_no_triage_section_when_triage_resolved_nothing():
     assert "## Resolved by triage" not in report(scored(kex()))
+
+
+def draft_kyber():
+    return finding_dict(
+        location="tls/c:443/key-exchange", function="key_exchange",
+        algorithm="X25519Kyber768Draft00", key_size=None, quantum_risk="pre_standard",
+        policy_rule="nist/pre-standard-pqc", asset_type="tls_endpoint",
+        enrichment={"exposure": "internet"},
+    )
+
+
+def test_a_pre_standard_algorithm_needs_action_and_says_what():
+    findings = scored(draft_kyber(), kex())
+    assert [f.score for f in backlog(findings)] == [100.0, 30.0]
+    text = report(findings)
+    assert "| Pre-standard PQC (a draft of ML-KEM, ML-DSA or SLH-DSA) | 1 |" in text
+    (issue,) = [body for name, body in draft_issues(findings).items() if name.startswith("02-")]
+    assert "final standard" in issue

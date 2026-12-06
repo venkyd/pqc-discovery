@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 SCHEMA_VERSION = 2
 
 QuantumRisk = Literal[
-    "hndl", "signature", "weakened", "hybrid", "pqc",
+    "hndl", "signature", "weakened", "pre_standard", "hybrid", "pqc",
     "no_pqc_support", "pqc_ready", "unknown",
 ]
 CryptoFunction = Literal[

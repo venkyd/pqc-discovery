@@ -14,6 +14,7 @@ map to it as follows.
 | `hndl` | Classical key exchange or encryption | An endpoint negotiating X25519; RSA key generation in code |
 | `signature` | Classical signing | An RSA certificate; a token signed with ES256 |
 | `weakened` | A symmetric key shorter than 256 bits | AES-128 |
+| `pre_standard` | A draft that came before the final PQC standards | Kyber768; the TLS group X25519Kyber768Draft00 |
 | `no_pqc_support` | A library that cannot do PQC at all | OpenSSL before 3.5; Go before 1.24 |
 
 AES at 256 bits and modern hashes are not findings. Findings classified

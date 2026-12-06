@@ -20,6 +20,7 @@ and overrides it for a specific finding.
 | `signature` in code (tokens, signing) | `code-signing` |
 | `no_pqc_support` | `library-upgrade` |
 | `weakened` | `code-key-generation` |
+| `pre_standard` | `library-upgrade` |
 | `unknown` | `needs-triage` |
 | Anything a supplier or a hardware cycle controls | `vendor-controlled` |
 

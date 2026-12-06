@@ -21,6 +21,15 @@ rules:
     algorithms: [ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA]
     quantum_risk: pqc
 
+  # Drafts that came before the final standards. They do not interoperate
+  # with ML-KEM, ML-DSA or SLH-DSA, and libraries are removing them.
+  - id: nist/pre-standard-pqc
+    algorithms:
+      [Kyber, Kyber512, Kyber768, Kyber1024, X25519Kyber768Draft00,
+       SecP256r1Kyber768Draft00, Dilithium, Dilithium2, Dilithium3, Dilithium5,
+       SPHINCS+]
+    quantum_risk: pre_standard
+
   - id: nist/classical-signature
     algorithms: [RSA, ECDSA, DSA, EdDSA, Ed25519, Ed448]
     functions: [signature]
@@ -78,6 +87,7 @@ scoring:
     signature: 60
     no_pqc_support: 50
     weakened: 40
+    pre_standard: 30
     unknown: 30
     hybrid: 0
     pqc: 0

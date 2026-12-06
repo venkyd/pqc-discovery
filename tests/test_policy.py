@@ -105,3 +105,21 @@ def test_known_algorithms_are_sorted_unique_and_as_spelled(nist):
     for expected in ["RSA", "ECDSA", "ECDH", "X25519", "X25519MLKEM768", "ML-KEM-768", "AES"]:
         assert expected in names
     assert "unknown" not in names
+
+
+@pytest.mark.parametrize(
+    "algorithm,function,key_size,rule",
+    [("MD5", "hash", None, "nist/weak-hash"),
+     ("SHA-1", "hash", None, "nist/weak-hash"),
+     ("sha1", "hash", None, "nist/weak-hash"),
+     ("RC4", "symmetric", None, "nist/broken-symmetric"),
+     ("3DES", "symmetric", 168, "nist/broken-symmetric"),
+     ("DES", "symmetric", 56, "nist/broken-symmetric"),
+     ("AES", "symmetric", 128, "nist/weak-symmetric")],
+)
+def test_broken_ciphers_and_weak_hashes_are_weakened(nist, algorithm, function, key_size, rule):
+    assert nist.classify(algorithm, function, key_size) == ("weakened", rule)
+
+
+def test_strong_hashes_are_not_findings_of_the_policy(nist):
+    assert nist.classify("SHA-256", "hash", None) == ("unknown", "nist/unmatched")

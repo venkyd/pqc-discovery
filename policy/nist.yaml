@@ -37,6 +37,19 @@ rules:
     functions: [key_exchange, encryption, key_generation]
     quantum_risk: hndl
 
+  # Broken today, whatever the key size.
+  - id: nist/broken-symmetric
+    algorithms: [RC4, DES, 3DES]
+    functions: [symmetric]
+    quantum_risk: weakened
+
+  # Collisions are practical for MD5 and SHA-1; a quantum computer weakens
+  # them further.
+  - id: nist/weak-hash
+    algorithms: [MD5, SHA-1, SHA1]
+    functions: [hash]
+    quantum_risk: weakened
+
   - id: nist/weak-symmetric
     algorithms: [AES, DES, 3DES]
     max_key_size: 255

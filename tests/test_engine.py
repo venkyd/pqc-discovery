@@ -384,3 +384,11 @@ def test_a_declared_changeability_replaces_the_guess_made_from_a_configuration_f
     assert by_name["a:1"].sources == ["engagement.yaml assets: changeability"]
     assert by_name["b:2"].changeability == "configuration"
     assert by_name["b:2"].sources == guess["sources"]
+
+
+def test_a_run_records_which_policy_classified_it(tmp_path, policy, engagement, fake):
+    fake()
+    result = run(engagement, policy, now=NOW)
+    assert result.policy == policy.record() and result.policy["profile"] == "nist"
+    write_outputs(result, tmp_path)
+    assert json.loads((tmp_path / "run.json").read_text())["policy"] == policy.record()

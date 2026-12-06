@@ -15,6 +15,7 @@ QuantumRisk = Literal[
     "signature",
     "weakened",
     "pre_standard",
+    "adequate",
     "hybrid",
     "pqc",
     "no_pqc_support",

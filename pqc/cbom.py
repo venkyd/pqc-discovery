@@ -81,8 +81,8 @@ def _component(finding: Finding) -> dict:
     }
 
 
-def build_cbom(findings: list[Finding], run_id: str) -> dict:
-    return {
+def build_cbom(findings: list[Finding], run_id: str, policy: dict | None = None) -> dict:
+    document = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
         "serialNumber": f"urn:uuid:{uuid.uuid5(_NAMESPACE, run_id)}",
@@ -96,3 +96,11 @@ def build_cbom(findings: list[Finding], run_id: str) -> dict:
         },
         "components": [_component(f) for f in findings],
     }
+    if policy:
+        # So a baseline remembers which policy classified it.
+        document["metadata"]["properties"] = [
+            {"name": f"pqc:policy_{key}", "value": str(policy[key])}
+            for key in ("profile", "version", "digest")
+            if policy.get(key)
+        ]
+    return document

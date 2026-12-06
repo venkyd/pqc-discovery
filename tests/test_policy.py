@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from pqc.policy import PolicyError, load_policy
@@ -21,7 +23,6 @@ def nist():
         ("X25519MLKEM768", "key_exchange", None, "hybrid", "nist/hybrid-key-establishment"),
         ("ML-KEM-768", "key_exchange", None, "pqc", "nist/pqc-key-establishment"),
         ("ML-DSA-65", "signature", None, "pqc", "nist/pqc-signature"),
-        ("AES", "symmetric", 128, "weakened", "nist/weak-symmetric"),
     ],
 )
 def test_classification(nist, algorithm, function, key_size, risk, rule):
@@ -31,14 +32,6 @@ def test_classification(nist, algorithm, function, key_size, risk, rule):
 def test_algorithm_match_ignores_case(nist):
     assert nist.classify("x25519mlkem768", "key_exchange", None)[0] == "hybrid"
     assert nist.classify("rsa", "signature", 2048)[0] == "signature"
-
-
-def test_aes_256_is_not_weakened(nist):
-    assert nist.classify("AES", "symmetric", 256) == ("unknown", "nist/unmatched")
-
-
-def test_aes_with_unknown_key_size_is_not_assumed_weak(nist):
-    assert nist.classify("AES", "symmetric", None) == ("unknown", "nist/unmatched")
 
 
 def test_unrecognised_algorithm_is_unknown(nist):
@@ -116,7 +109,6 @@ def test_known_algorithms_are_sorted_unique_and_as_spelled(nist):
         ("RC4", "symmetric", None, "nist/broken-symmetric"),
         ("3DES", "symmetric", 168, "nist/broken-symmetric"),
         ("DES", "symmetric", 56, "nist/broken-symmetric"),
-        ("AES", "symmetric", 128, "nist/weak-symmetric"),
     ],
 )
 def test_broken_ciphers_and_weak_hashes_are_weakened(nist, algorithm, function, key_size, rule):
@@ -139,3 +131,50 @@ def test_strong_hashes_are_not_findings_of_the_policy(nist):
 )
 def test_draft_pqc_names_are_pre_standard(nist, algorithm, function):
     assert nist.classify(algorithm, function, None) == ("pre_standard", "nist/pre-standard-pqc")
+
+
+@pytest.mark.parametrize("size", [128, 192, 256, None])
+def test_aes_of_any_size_is_adequate_under_the_nist_profile(nist, size):
+    # NIST treats AES-128 as security category 1: acceptable against a quantum attacker.
+    assert nist.classify("AES", "symmetric", size) == ("adequate", "nist/symmetric-aes")
+
+
+def test_a_client_profile_can_require_aes_256(tmp_path):
+    import yaml
+
+    from pqc.resources import data_dir
+
+    stock = yaml.safe_load((data_dir("policy") / "nist.yaml").read_text())
+    at = next(i for i, rule in enumerate(stock["rules"]) if rule["id"] == "nist/symmetric-aes")
+    stock["rules"].insert(
+        at,
+        {
+            "id": "house/aes-256-required",
+            "algorithms": ["AES"],
+            "max_key_size": 255,
+            "quantum_risk": "weakened",
+        },
+    )
+    stock["profile"], stock["version"] = "house", "1"
+    (tmp_path / "policy").mkdir()
+    (tmp_path / "policy" / "house.yaml").write_text(yaml.safe_dump(stock))
+    house = load_policy("house", beside=tmp_path)
+    assert house.classify("AES", "symmetric", 128) == ("weakened", "house/aes-256-required")
+    assert house.classify("AES", "symmetric", 256) == ("adequate", "nist/symmetric-aes")
+
+
+def test_a_policy_says_which_version_and_content_it_is(nist, tmp_path):
+    import yaml
+
+    from pqc.resources import data_dir
+
+    record = nist.record()
+    assert record["profile"] == "nist" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", record["version"])
+    assert re.fullmatch(r"[0-9a-f]{12}", record["digest"])
+    assert load_policy("nist").record() == record  # same file, same record
+
+    stock = yaml.safe_load((data_dir("policy") / "nist.yaml").read_text())
+    del stock["version"]
+    (tmp_path / "old.yaml").write_text(yaml.safe_dump(stock))
+    old = load_policy("old", tmp_path).record()
+    assert old["version"] == "unversioned" and old["digest"] != record["digest"]

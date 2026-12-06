@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import date
 from pathlib import Path
@@ -129,6 +130,9 @@ class Policy(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     profile: str = Field(min_length=1)
+    version: str = Field(default="unversioned", min_length=1, max_length=40)
+    # The first 12 hex digits of the file's SHA-256; set by load_policy, not read from the file.
+    digest: str = ""
     references: list[str] = Field(default_factory=list)
     rules: list[PolicyRule] = Field(min_length=1)
     libraries: list[LibraryRule] = Field(default_factory=list)
@@ -147,6 +151,10 @@ class Policy(BaseModel):
                 need = parse_version(rule.pqc_since)
                 return ("no_pqc_support" if have < need else "pqc_ready"), rule.id
         return "unknown", f"{self.profile}/unmatched"
+
+    def record(self) -> dict:
+        """What a run stores so its classifications can be traced to this policy."""
+        return {"profile": self.profile, "version": self.version, "digest": self.digest}
 
     def known_algorithms(self) -> list[str]:
         """Every algorithm name a rule lists, as spelled in the policy file."""
@@ -174,6 +182,9 @@ def load_policy(profile: str, policy_dir: Path | None = None, beside: Path | Non
         looked = " or ".join(str(f) for f in folders)
         raise PolicyError(f"policy profile {profile!r} not found in {looked}")
     try:
-        return Policy.model_validate(yaml.safe_load(path.read_text()))
-    except (yaml.YAMLError, ValidationError) as exc:
+        raw = path.read_bytes()
+        policy = Policy.model_validate(yaml.safe_load(raw))
+    except (yaml.YAMLError, ValidationError, UnicodeDecodeError) as exc:
         raise PolicyError(f"policy profile {profile!r} at {path} is invalid: {exc}") from exc
+    policy.digest = hashlib.sha256(raw).hexdigest()[:12]
+    return policy

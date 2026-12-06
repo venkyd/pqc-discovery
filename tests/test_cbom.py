@@ -170,3 +170,12 @@ def test_an_untriaged_or_unrenamed_finding_has_no_original_id():
     for record in (plain, marked):
         component = build_cbom([Finding.model_validate(record)], "run-1")["components"][0]
         assert "pqc:original_id" not in props(component)
+
+
+def test_the_cbom_records_the_policy_that_classified_it():
+    record = {"profile": "nist", "version": "2026-12-06", "digest": "0123456789ab"}
+    properties = build_cbom(findings(), "run-1", record)["metadata"]["properties"]
+    assert {"name": "pqc:policy_profile", "value": "nist"} in properties
+    assert {"name": "pqc:policy_version", "value": "2026-12-06"} in properties
+    assert {"name": "pqc:policy_digest", "value": "0123456789ab"} in properties
+    assert "properties" not in build_cbom(findings(), "run-1")["metadata"]

@@ -34,6 +34,7 @@ class RunResult:
     run_id: str
     findings: list[Finding] = field(default_factory=list)
     surfaces: list[SurfaceResult] = field(default_factory=list)
+    policy: dict = field(default_factory=dict)  # profile, version, digest
 
     @property
     def ok(self) -> bool:
@@ -100,7 +101,7 @@ def run(
             )
     now = now or datetime.now(UTC)
     run_meta = {"id": f"{_stamp(now)}-{engagement.name}", "collected_at": _stamp(now)}
-    result = RunResult(run_id=run_meta["id"])
+    result = RunResult(run_id=run_meta["id"], policy=policy.record())
     seen: set[str] = set()
 
     for name in engagement.collectors:
@@ -177,6 +178,7 @@ def write_outputs(result: RunResult, out_dir: Path) -> None:
             {
                 "run_id": result.run_id,
                 "ok": result.ok,
+                "policy": result.policy,
                 "surfaces": [asdict(s) for s in result.surfaces],
             },
             indent=2,

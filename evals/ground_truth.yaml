@@ -204,7 +204,7 @@ items:
     location: repo/auth/session.js#aes-128-cipher-1
     algorithm: AES
     key_size: 128
-    quantum_risk: weakened
+    quantum_risk: adequate
 
   - id: gt-code-legacy-sha1
     collector: code

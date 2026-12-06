@@ -19,6 +19,7 @@ RISK_LABEL = {
     "signature": "Classical signature",
     "no_pqc_support": "Library that cannot do PQC",
     "weakened": "Weakened symmetric key or hash",
+    "adequate": "Adequate against a quantum attacker",
     "pre_standard": "Pre-standard PQC (a draft of ML-KEM, ML-DSA or SLH-DSA)",
     "unknown": "Could not be classified",
     "hybrid": "Hybrid (classical with PQC)",
@@ -83,16 +84,22 @@ def build_report(
     notes: list[str],
     narrative: Narrative | None = None,
     top: int = 10,
+    policy: dict | None = None,
 ) -> str:
     ranked = backlog(findings)
     shown = ranked[:top]
     assumed = [f for f in ranked if f.score_detail.assumed]
     ok = sum(1 for s in surfaces if s.status == "ok")
 
+    version = ""
+    if policy and policy.get("version"):
+        version = f", version `{_cell(policy['version'])}` (`{_cell(policy.get('digest', ''))}`)"
+
     lines = [
         f"# PQC discovery report: {engagement.name}",
         "",
-        f"Run `{run_id}`. Policy profile `{engagement.policy_profile}`, tier `{engagement.tier}`.",
+        f"Run `{run_id}`. Policy profile `{engagement.policy_profile}`{version}, "
+        f"tier `{engagement.tier}`.",
         "",
         "## Summary",
         "",

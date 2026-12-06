@@ -3,6 +3,9 @@
 # is listed (or the rule lists no functions), and, if max_key_size is set, the
 # key size is known and at or below it.
 profile: nist
+# Change the version whenever a rule, weight or reference changes. Every run
+# records it, so a ranking that moved can be traced to the policy that moved it.
+version: "2026-12-06"
 references:
   - FIPS 203 (ML-KEM)
   - FIPS 204 (ML-DSA)
@@ -59,10 +62,12 @@ rules:
     functions: [hash]
     quantum_risk: weakened
 
-  - id: nist/weak-symmetric
-    algorithms: [AES, DES, 3DES]
-    max_key_size: 255
-    quantum_risk: weakened
+  # NIST places AES-128 in security category 1, AES-192 in 3 and AES-256 in 5,
+  # and does not ask for symmetric keys to be doubled. A profile that requires
+  # AES-256 adds a rule above this one (see the adoption guide).
+  - id: nist/symmetric-aes
+    algorithms: [AES]
+    quantum_risk: adequate
 
 # Libraries: a version below pqc_since cannot do PQC at all, so everything
 # built on it is blocked until it is upgraded. Only list a library when the
@@ -89,6 +94,7 @@ scoring:
     weakened: 40
     pre_standard: 30
     unknown: 30
+    adequate: 0
     hybrid: 0
     pqc: 0
     pqc_ready: 0

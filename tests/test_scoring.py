@@ -206,7 +206,7 @@ def test_policy_without_a_scoring_section_cannot_score(tmp_path):
 
 SCORING = """
 scoring:
-  risk_weight: {hndl: 100, signature: 60, no_pqc_support: 50, weakened: 40, pre_standard: 30, unknown: 30, hybrid: 0, pqc: 0, pqc_ready: 0}
+  risk_weight: {hndl: 100, signature: 60, no_pqc_support: 50, weakened: 40, pre_standard: 30, adequate: 0, unknown: 30, hybrid: 0, pqc: 0, pqc_ready: 0}
   exposure_factor: {internet: 1.0, internal: 0.7}
   shelf_life_factor: [{min_years: 0, factor: 0.5}]
   lifetime_factor: [{expires_from: "0001-01-01", factor: 0.5}]

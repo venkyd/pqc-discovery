@@ -388,3 +388,22 @@ def test_signatures_and_certificates_are_listed_as_their_own_track():
     assert "| 1 | 60.0 | `tls/a:443/cert/0` | RSA 2048 | 2036-01-01 |" in section
     assert "`tls/b:443/cert/0`" in section and "key-exchange" not in section
     assert "## Signatures, certificates and identity" not in report(scored(kex()))
+
+
+def test_the_report_names_the_policy_version_and_an_adequate_finding_needs_no_action():
+    aes = finding_dict(
+        collector="code",
+        location="repo/auth/session.js#aes-128-cipher-1",
+        function="symmetric",
+        algorithm="AES",
+        key_size=128,
+        quantum_risk="adequate",
+        policy_rule="nist/symmetric-aes",
+        asset_type="source_code",
+    )
+    record = {"profile": "nist", "version": "2026-12-06", "digest": "0123456789ab"}
+    text = build_report(ENGAGEMENT, "run-1", SURFACES, scored(aes, kex()), [], policy=record)
+    assert "Policy profile `nist`, version `2026-12-06` (`0123456789ab`)" in text
+    assert "| Adequate against a quantum attacker | 1 |" in text
+    assert "session.js" not in text.split("## Ranked backlog")[1].split("\n## ")[0]
+    assert "1 need action" in text

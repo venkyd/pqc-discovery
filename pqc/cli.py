@@ -78,7 +78,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     result.findings = assessment.findings
     write_outputs(result, out_dir)
     (out_dir / "cbom.json").write_text(
-        json.dumps(build_cbom(result.findings, result.run_id), indent=2) + "\n"
+        json.dumps(build_cbom(result.findings, result.run_id, result.policy), indent=2) + "\n"
     )
     graph.build(result.findings, out_dir / "graph.db")
     (out_dir / "report.md").write_text(
@@ -89,6 +89,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             assessment.findings,
             assessment.notes,
             assessment.narrative,
+            policy=result.policy,
         )
     )
     issues_dir = out_dir / "issues"

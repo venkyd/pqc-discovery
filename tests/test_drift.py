@@ -421,3 +421,63 @@ def test_what_a_collector_could_not_scan_is_carried_into_the_comparison():
 
 def test_no_warnings_without_notes():
     assert compare(cbom(KEYGEN), cbom(KEYGEN), surfaces()).warnings == []
+
+
+def reclassed(record, risk, rule="nist/reclassified"):
+    """The same finding (same id), classified differently."""
+    return {**record, "crypto": {**record["crypto"], "quantum_risk": risk, "policy_rule": rule}}
+
+
+def test_a_finding_in_the_baseline_that_becomes_a_failing_risk_blocks():
+    drift = compare(cbom(reclassed(KEX, "unknown")), cbom(KEX), surfaces())
+    assert ids(drift.blocking) == [KEX["id"]] and drift.added == [] and drift.changed
+    (change,) = drift.reclassified
+    assert (change.was, change.entry.risk) == ("unknown", "hndl")
+
+
+def test_a_risk_change_that_is_not_an_escalation_is_listed_and_does_not_block():
+    drift = compare(cbom(KEX), cbom(reclassed(KEX, "hybrid")), surfaces())
+    assert drift.blocking == [] and drift.changed
+    assert [(c.was, c.entry.risk) for c in drift.reclassified] == [("hndl", "hybrid")]
+    # One failing risk to the other is a change, not a new exposure.
+    sideways = compare(cbom(KEX), cbom(reclassed(KEX, "signature")), surfaces())
+    assert sideways.blocking == [] and len(sideways.reclassified) == 1
+
+
+def test_a_risk_change_is_shown_in_both_renderings():
+    from pqc.drift import render, text_lines
+
+    drift = compare(cbom(reclassed(KEX, "unknown")), cbom(KEX), surfaces())
+    text = "\n".join(text_lines(drift))
+    assert "risk changed, now at quantum risk (1):" in text and "unknown -> hndl" in text
+    page = render(drift, "lab", "pqc drift x --accept")
+    assert "1 finding at quantum risk" in page and "| unknown | hndl |" in page
+
+
+def with_policy(document, version, digest):
+    document["metadata"]["properties"] = [
+        {"name": "pqc:policy_profile", "value": "nist"},
+        {"name": "pqc:policy_version", "value": version},
+        {"name": "pqc:policy_digest", "value": digest},
+    ]
+    return document
+
+
+def test_a_policy_change_since_the_baseline_is_stated():
+    from pqc.drift import text_lines
+
+    old = with_policy(cbom(KEX), "2026-12-06", "aaaaaaaaaaaa")
+    new = with_policy(cbom(KEX), "2027-01-15", "bbbbbbbbbbbb")
+    drift = compare(old, new, surfaces())
+    assert drift.policy_change == (
+        "the policy changed since the baseline: nist 2026-12-06 (aaaaaaaaaaaa) -> "
+        "nist 2027-01-15 (bbbbbbbbbbbb)"
+    )
+    assert not drift.changed  # a policy edit that reclassifies nothing is not drift
+    assert drift.policy_change in "\n".join(text_lines(drift))
+    assert (
+        compare(old, with_policy(cbom(KEX), "2026-12-06", "aaaaaaaaaaaa"), surfaces()).policy_change
+        is None
+    )
+    # A baseline written before policies were recorded says nothing either way.
+    assert compare(cbom(KEX), new, surfaces()).policy_change is None

@@ -32,16 +32,32 @@ class Entry:
     original_id: str | None = None
 
 
+@dataclass(frozen=True)
+class Reclassified:
+    """A finding the baseline already held, whose risk is different now."""
+
+    entry: Entry  # as the run has it
+    was: str  # the risk the baseline recorded
+
+    @property
+    def escalated(self) -> bool:
+        return self.entry.risk in FAILING_RISKS and self.was not in FAILING_RISKS
+
+
 @dataclass
 class Drift:
     added: list[Entry] = field(default_factory=list)
     removed: list[Entry] = field(default_factory=list)
     not_compared: dict[str, str] = field(default_factory=dict)  # collector -> why
     warnings: list[str] = field(default_factory=list)  # what a collector could not scan
+    reclassified: list[Reclassified] = field(default_factory=list)
+    policy_change: str | None = None
 
     @property
     def blocking(self) -> list[Entry]:
-        return [entry for entry in self.added if entry.risk in FAILING_RISKS]
+        """New at a failing risk, or already known and moved into one."""
+        new = [entry for entry in self.added if entry.risk in FAILING_RISKS]
+        return new + [change.entry for change in self.reclassified if change.escalated]
 
     @property
     def other(self) -> list[Entry]:
@@ -49,7 +65,7 @@ class Drift:
 
     @property
     def changed(self) -> bool:
-        return bool(self.added or self.removed)
+        return bool(self.added or self.removed or self.reclassified)
 
 
 def _entry(component: object, source: str) -> Entry:
@@ -150,7 +166,45 @@ def compare(baseline: dict, current: dict, surfaces: list[dict]) -> Drift:
         for s in surfaces
         for note in (s.get("notes") if isinstance(s.get("notes"), list) else [])
     ]
-    return Drift(sorted(added, key=_order), sorted(removed, key=_order), not_compared, warnings)
+    # Same id, different risk. A finding triage renamed has a new id, so it is
+    # already in `added`; it is not counted here as well.
+    was = {e.id: e.risk for e in base}
+    reclassified = []
+    for entry in now:
+        before = was.get(entry.id)
+        if before is not None and before != entry.risk:
+            reclassified.append(Reclassified(entry, before))
+    reclassified.sort(key=lambda change: (not change.escalated, *_order(change.entry)[1:]))
+    return Drift(
+        sorted(added, key=_order),
+        sorted(removed, key=_order),
+        not_compared,
+        warnings,
+        reclassified,
+        _policy_change(baseline, current),
+    )
+
+
+def _policy(document: dict) -> dict[str, str]:
+    """The policy record pqc run stores in a CBOM's metadata, if it has one."""
+    metadata = document.get("metadata")
+    properties = metadata.get("properties") if isinstance(metadata, dict) else None
+    found = {}
+    for item in properties if isinstance(properties, list) else []:
+        if isinstance(item, dict) and str(item.get("name", "")).startswith("pqc:policy_"):
+            found[str(item["name"])[len("pqc:policy_") :]] = str(item.get("value", ""))
+    return found
+
+
+def _policy_change(baseline: dict, current: dict) -> str | None:
+    before, after = _policy(baseline), _policy(current)
+    if not before or not after or before == after:
+        return None  # a baseline written before policies were recorded says nothing
+
+    def name(record: dict[str, str]) -> str:
+        return f"{record.get('profile', '?')} {record.get('version', '?')} ({record.get('digest', '?')})"
+
+    return f"the policy changed since the baseline: {name(before)} -> {name(after)}"
 
 
 def merge_baseline(
@@ -207,6 +261,13 @@ def _groups(drift: Drift) -> list[tuple[str, list[Entry]]]:
     ]
 
 
+def _reclassified_groups(drift: Drift) -> list[tuple[str, list[Reclassified]]]:
+    return [
+        ("risk changed, now at quantum risk", [c for c in drift.reclassified if c.escalated]),
+        ("risk changed, other", [c for c in drift.reclassified if not c.escalated]),
+    ]
+
+
 def text_lines(drift: Drift) -> list[str]:
     lines = []
     for title, group in _groups(drift):
@@ -216,8 +277,18 @@ def text_lines(drift: Drift) -> list[str]:
                 f"  {_plain(e.risk):14} {_plain(e.name):16} {_plain(e.location)}  {_plain(e.id)}"
                 for e in group
             ]
+    for title, changes in _reclassified_groups(drift):
+        if changes:
+            lines.append(f"{title} ({len(changes)}):")
+            lines += [
+                f"  {_plain(c.was)} -> {_plain(c.entry.risk)}  {_plain(c.entry.name):16} "
+                f"{_plain(c.entry.location)}  {_plain(c.entry.id)}"
+                for c in changes
+            ]
     if not drift.changed:
         lines.append("no differences from the baseline")
+    if drift.policy_change:
+        lines.append(_plain(drift.policy_change))
     lines += [f"not compared: {_plain(name)} ({why})" for name, why in drift.not_compared.items()]
     lines += [f"not fully examined: {_plain(warning)}" for warning in drift.warnings]
     return lines
@@ -227,7 +298,13 @@ def render(drift: Drift, name: str, command: str) -> str:
     """The comparison as markdown, for a job summary or an issue body. `command`
     is what accepts the differences."""
     count = len(drift.blocking)
-    if count:
+    escalated = sum(1 for change in drift.reclassified if change.escalated)
+    if count and escalated:
+        result = (
+            f"{count} finding{'s' if count != 1 else ''} at quantum risk that the baseline "
+            f"did not hold at that risk ({escalated} already known, reclassified)."
+        )
+    elif count:
         result = f"{count} new finding{'s' if count != 1 else ''} at quantum risk."
     elif drift.changed:
         result = "No new findings at quantum risk. Other differences are listed below."
@@ -248,6 +325,27 @@ def render(drift: Drift, name: str, command: str) -> str:
             f"| {inert(_plain(e.risk))} | {inert(_plain(e.name))} | "
             f"{inert(_plain(e.location))} | {inert(_plain(e.id))} |"
             for e in group
+        ]
+    for title, changes in _reclassified_groups(drift):
+        if not changes:
+            continue
+        lines += [
+            "",
+            f"### {title[0].upper()}{title[1:]}",
+            "",
+            "| Was | Now | Cryptography | Location | Finding |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        lines += [
+            f"| {inert(_plain(c.was))} | {inert(_plain(c.entry.risk))} | "
+            f"{inert(_plain(c.entry.name))} | {inert(_plain(c.entry.location))} | "
+            f"{inert(_plain(c.entry.id))} |"
+            for c in changes
+        ]
+    if drift.policy_change:
+        lines += [
+            "",
+            f"{inert(_plain(drift.policy_change))[0].upper()}{inert(_plain(drift.policy_change))[1:]}.",
         ]
     if drift.not_compared:
         listed = ", ".join(f"{inert(_plain(n))} ({why})" for n, why in drift.not_compared.items())

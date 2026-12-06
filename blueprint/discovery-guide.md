@@ -13,7 +13,7 @@ map to it as follows.
 | --- | --- | --- |
 | `hndl` | Classical key exchange or encryption | An endpoint negotiating X25519; RSA key generation in code |
 | `signature` | Classical signing | An RSA certificate; a token signed with ES256 |
-| `weakened` | A symmetric key shorter than 256 bits | AES-128 |
+| `weakened` | A symmetric key shorter than 256 bits, a broken cipher or a weak hash | AES-128; 3DES; RC4; MD5; SHA-1 |
 | `pre_standard` | A draft that came before the final PQC standards | Kyber768; the TLS group X25519Kyber768Draft00 |
 | `no_pqc_support` | A library that cannot do PQC at all | OpenSSL before 3.5; Go before 1.24 |
 
@@ -40,7 +40,7 @@ the important one in the list.
 
 | Surface | What to look for | Covered by | Gap |
 | --- | --- | --- | --- |
-| Source code and dependencies | Crypto API calls, hardcoded algorithms, library versions | The `code` collector and the rules for Python, JavaScript and Go | Other languages; paths the scanner skips are listed as not fully examined |
+| Source code and dependencies | Crypto API calls, hardcoded algorithms, library versions | The `code` collector and the rules for Python, JavaScript and Go, including weak hashes and ciphers; settings that pin key exchange to classical groups (nginx curve lists, SSH key-exchange lists, Go curve lists and its hybrid switch) | Other languages; paths the scanner skips are listed as not fully examined; ECB mode and TLS protocol versions; AES-128 in Python and Go; other servers' configuration formats |
 | Network endpoints | Negotiated key exchange group, certificate chain | The `tls` collector | The probe needs OpenSSL 3.5 or later to see hybrid groups |
 | Directory | LDAPS and StartTLS certificates, clients that pin them | The `ldap` collector | Certificate authority configuration and templates are not read |
 | Kubernetes | TLS secrets, issuers, the service-account signing key, image contents | The `k8s` collector | Service mesh configuration |

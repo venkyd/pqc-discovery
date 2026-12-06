@@ -206,6 +206,15 @@ def test_real_semgrep_finds_every_seed_and_no_decoy():
         "repo/auth/config.js#jwt-alg-constant-1": ("RSA", None, "medium"),
         "repo/legacy/main.go#rsa-keygen-1": ("RSA", 2048, "high"),
         "repo/legacy/go.mod#go-toolchain": ("Go", None, "medium"),
+        "repo/payments/cache.py#md5-hash-1": ("MD5", None, "medium"),
+        "repo/auth/session.js#aes-128-cipher-1": ("AES", 128, "high"),
+        "repo/legacy/digest.go#sha1-hash-1": ("SHA-1", None, "medium"),
+        "repo/legacy/server.go#tls-groups-pinned-1": ("ECDH", None, "medium"),
+        "repo/legacy/Dockerfile#go-pq-off-1": ("ECDH", None, "medium"),
+        "repo/legacy/deploy/nginx.conf#tls-groups-1": ("prime256v1", None, "medium"),
+        "repo/legacy/deploy/nginx.conf#tls-groups-2": ("X25519MLKEM768", None, "medium"),
+        "repo/legacy/deploy/nginx.conf#tls-groups-3": ("X25519Kyber768Draft00", None, "medium"),
+        "repo/legacy/deploy/sshd_config#ssh-kex-1": ("X25519", None, "medium"),
     }
     evidence = {d["asset"]["name"]: d["evidence"] for d in drafts}
     assert evidence["keys.py"] == "repo/payments/keys.py:6: RSA key generation [key_size=2048]"

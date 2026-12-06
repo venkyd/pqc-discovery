@@ -50,6 +50,26 @@ Outputs are written to an `out` directory next to the engagement file.
    also updates the baseline, with `pqc drift --accept`, and `--prune` when a
    finding was removed on purpose.
 
+## Accepted findings
+
+Some findings need no action, such as a weak hash that names cache entries.
+Record each one in `accepted.yaml` beside the engagement file:
+
+    accepted:
+      - finding: code:0123456789ab
+        reason: MD5 names cache entries here; it protects nothing.
+        by: platform team
+        until: 2027-12-31
+
+- **Who accepts.** The asset's owner, with the sponsor's agreement.
+- **What the reason says.** What the cryptography protects, and why that is
+  acceptable. "Low priority" is not a reason.
+- **An end date.** On a client engagement every acceptance carries one, so
+  the decision is looked at again.
+
+An accepted finding stays in the inventory and the drift baseline. It leaves
+the backlog, and the report lists it with its reason.
+
 ## Skills
 
 | Skill | When to use it |

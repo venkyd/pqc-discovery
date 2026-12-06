@@ -122,4 +122,7 @@ engagement repository, never here.
 - **Three languages.** The code rules cover Python, JavaScript and Go.
 - **One cloud provider.** The cloud collector reads AWS only, and only KMS,
   ACM and load balancer listeners.
+- **Hash findings need a person.** A pattern cannot tell an MD5 signature from
+  an MD5 cache key, so every use is reported at medium confidence. Accept the
+  harmless ones with a reason; see the engagement kit.
 - **No hardware or data at rest.** See the blueprint's README.

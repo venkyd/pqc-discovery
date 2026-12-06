@@ -9,9 +9,9 @@ Design: `docs/superpowers/specs/2026-12-05-pqc-discovery-accelerator-design.md`
 
 ## Status
 
-Step 6 of 6: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
-CBOM, graph, scoring, drift check), six skills, and a migration blueprint for
-small, medium and large organisations.
+Steps 1 to 7: the engine (collectors for code, TLS, LDAP, Kubernetes and AWS;
+CBOM, graph, scoring, drift check, accepted findings), six skills, and a
+migration blueprint for small, medium and large organisations.
 
 ## Requirements
 
@@ -63,9 +63,9 @@ are still written), and 2 on a configuration error.
 
 | Target | Seeded cryptography |
 | --- | --- |
-| `lab/repos/payments` (Python) | RSA-2048 key generation; a helper that loads its crypto library dynamically |
-| `lab/repos/auth` (JavaScript) | ES256 JWT signing; a hardcoded RS256 constant |
-| `lab/repos/legacy` (Go) | RSA-2048 key generation; Go 1.22, which has no PQC in its standard library |
+| `lab/repos/payments` (Python) | RSA-2048 key generation; a helper that loads its crypto library dynamically; an MD5 cache key (accepted, with a reason) |
+| `lab/repos/auth` (JavaScript) | ES256 JWT signing; a hardcoded RS256 constant; a cookie cipher with a 128-bit AES key |
+| `lab/repos/legacy` (Go) | RSA-2048 key generation; Go 1.22, which has no PQC in its standard library; a SHA-1 fingerprint; a pinned Go curve list; `tlsmlkem=0` in a Dockerfile; an nginx file with a classical, a hybrid and a draft-Kyber curve list; a pinned SSH key-exchange list |
 | `lab/repos/directory-client` (Python) | A pinned copy of the directory's RSA certificate |
 | `localhost:8443` | Classical key exchange (X25519), RSA-2048 certificate |
 | `localhost:8444` | Hybrid key exchange (X25519MLKEM768), ECDSA P-256 certificate |
@@ -175,6 +175,22 @@ Two things to expect in the output:
 The nightly job uses the model only if the repository has an
 `ANTHROPIC_API_KEY` secret. Without it the run uses `--no-model`.
 
+## Accepting a finding
+
+Some findings need no action: an MD5 that names cache entries, a test double.
+Record the decision in `accepted.yaml` beside the engagement file:
+
+    accepted:
+      - finding: code:0123456789ab
+        reason: MD5 names cache entries here; it protects nothing.
+        by: platform team
+        until: 2027-12-31
+
+The finding stays in the inventory, the CBOM and the drift baseline. It leaves
+the ranked backlog and the issue drafts, and the report lists it under
+"Accepted" with the reason. After the `until` day it returns to the backlog.
+The lab accepts one finding this way, in `engagements/lab/accepted.yaml`.
+
 ## Graph queries
 
 `pqc graph <engagement.yaml>` lists the saved queries:
@@ -204,6 +220,9 @@ whether an endpoint faces the internet.
   list of read-only calls, none of which returns key material.
 - The lab's AWS target is a local emulator. An emulator endpoint must be a
   loopback address and is sent dummy credentials, never real ones.
+- The code collector reads configuration files for three settings only
+  (nginx curve lists, SSH key-exchange lists, Go's `tlsmlkem=0`), never quotes
+  a line, and never opens environment files.
 - cert-manager's resource definitions are vendored at a pinned version
   (`lab/k8s/vendor/`, Apache-2.0); nothing is downloaded and applied at lab start.
 - Scanned files are treated as untrusted input to the model. A skill's only
@@ -219,3 +238,9 @@ uv run pytest            # unit tests, including real Semgrep runs
 uv run pytest -m lab     # end to end, needs lab/up.sh
 uv run pytest -m model   # skill evals, call a real model
 ```
+
+## Related work
+
+The weak-cryptography and pinned-configuration checks were prompted by a
+comparison with the quantum-safe agent skill by Alvaro Cintas
+(github.com/DrCintas/quantum-safe, MIT). No code or text was taken from it.

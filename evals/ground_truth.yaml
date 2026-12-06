@@ -189,3 +189,61 @@ items:
     location: aws/123456789012/us-east-1/elb/shop/listener/8443/key-exchange
     algorithm: X25519MLKEM768
     quantum_risk: hybrid
+
+
+
+  # Step 7: weak hashes and ciphers, pinned configuration, a draft PQC group.
+  - id: gt-code-payments-md5-cache-key
+    collector: code
+    location: repo/payments/cache.py#md5-hash-1
+    algorithm: MD5
+    quantum_risk: weakened
+
+  - id: gt-code-auth-aes-128
+    collector: code
+    location: repo/auth/session.js#aes-128-cipher-1
+    algorithm: AES
+    key_size: 128
+    quantum_risk: weakened
+
+  - id: gt-code-legacy-sha1
+    collector: code
+    location: repo/legacy/digest.go#sha1-hash-1
+    algorithm: SHA-1
+    quantum_risk: weakened
+
+  - id: gt-code-legacy-go-curves-pinned
+    collector: code
+    location: repo/legacy/server.go#tls-groups-pinned-1
+    algorithm: ECDH
+    quantum_risk: hndl
+
+  - id: gt-code-legacy-go-pq-off
+    collector: code
+    location: repo/legacy/Dockerfile#go-pq-off-1
+    algorithm: ECDH
+    quantum_risk: hndl
+
+  - id: gt-code-legacy-nginx-classical
+    collector: code
+    location: repo/legacy/deploy/nginx.conf#tls-groups-1
+    algorithm: prime256v1
+    quantum_risk: hndl
+
+  - id: gt-code-legacy-nginx-hybrid
+    collector: code
+    location: repo/legacy/deploy/nginx.conf#tls-groups-2
+    algorithm: X25519MLKEM768
+    quantum_risk: hybrid
+
+  - id: gt-code-legacy-nginx-draft
+    collector: code
+    location: repo/legacy/deploy/nginx.conf#tls-groups-3
+    algorithm: X25519Kyber768Draft00
+    quantum_risk: pre_standard
+
+  - id: gt-code-legacy-sshd-kex
+    collector: code
+    location: repo/legacy/deploy/sshd_config#ssh-kex-1
+    algorithm: X25519
+    quantum_risk: hndl

@@ -1,0 +1,6 @@
+# Findings a person has accepted, with the reason. They stay in the inventory
+# and leave the backlog. See blueprint/engagement-kit.md.
+accepted:
+  - finding: code:19f4f3ff43df
+    reason: MD5 names cache entries here; it protects nothing.
+    by: lab maintainers

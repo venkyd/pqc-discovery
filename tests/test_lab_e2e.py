@@ -94,7 +94,7 @@ def test_what_depends_on_the_old_library(lab_graph):
 def test_owners_are_all_unknown_until_enrichment(lab_graph):
     (row,) = graph.run_query(lab_graph, "owners-by-risk")[1]
     assert row[0] == "unknown"
-    assert row[1] == 22
+    assert row[1] == 26
 
 
 from pqc.assess import assess
@@ -106,16 +106,20 @@ def test_the_seeded_high_risk_items_rank_at_the_top():
     policy = load_policy(engagement.policy_profile)
     result = run(engagement, policy)
     ranked = backlog(assess(result.findings, engagement, policy).findings)
-    # Five seeded items tie at the top score; the sixth is lower.
-    assert {f.crypto.quantum_risk for f in ranked[:5]} == {"hndl"}
-    assert {f.asset.location for f in ranked[:5]} == {
+    # Nine seeded items tie at the top score; the tenth is lower.
+    top = {f.asset.location for f in ranked if f.score == 100.0}
+    assert top == {
         "tls/localhost:8443/key-exchange",
         "repo/payments/keys.py#rsa-keygen-1",
         "repo/legacy/main.go#rsa-keygen-1",
         "aws/123456789012/us-east-1/elb/shop/listener/443/key-exchange",
         "aws/123456789012/us-east-1/kms/key/bdd640fb-0667-4ad1-9c80-317fa3b1799d",
+        "repo/legacy/server.go#tls-groups-pinned-1",
+        "repo/legacy/Dockerfile#go-pq-off-1",
+        "repo/legacy/deploy/nginx.conf#tls-groups-1",
+        "repo/legacy/deploy/sshd_config#ssh-kex-1",
     }
-    assert {f.score for f in ranked[:5]} == {100.0} and ranked[5].score < 100.0
+    assert {f.crypto.quantum_risk for f in ranked[:9]} == {"hndl"} and ranked[9].score < 100.0
     assert all(f.evidence and f.crypto.policy_rule and f.score > 0 for f in ranked)
     assert not any(f.crypto.quantum_risk in ("hybrid", "pqc", "pqc_ready") for f in ranked)
 
@@ -193,3 +197,33 @@ def test_aws_findings_join_the_same_graph_report_and_cbom(tmp_path):
     text = build_report(engagement, result.run_id, result.surfaces, scored, [])
     assert "elb/shop/listener/443/key-exchange" in text
 
+
+def test_an_accepted_finding_leaves_the_backlog_and_stays_everywhere_else(tmp_path):
+    from datetime import date
+
+    from pqc.accept import load_accepted
+    from pqc.cbom import build_cbom
+    from pqc.evaluate import evaluate, load_ground_truth
+    from pqc.report import build_report
+
+    engagement = load_engagement(Path("engagements/lab/engagement.yaml"))
+    policy = load_policy(engagement.policy_profile)
+    result = run(engagement, policy, only=["code"])
+    assert result.ok, result.surfaces
+    accepted = load_accepted(Path("engagements/lab/accepted.yaml"))
+    assert len(accepted) == 1
+    plain = assess(result.findings, engagement, policy).findings
+    marked = assess(result.findings, engagement, policy, accepted=accepted,
+                    today=date(2026, 12, 6), examined={"code"}).findings
+
+    cache = "repo/payments/cache.py#md5-hash-1"
+    assert cache in {f.asset.location for f in backlog(plain)}
+    assert cache not in {f.asset.location for f in backlog(marked)}
+    assert len(backlog(marked)) == len(backlog(plain)) - 1
+    assert build_cbom(marked, result.run_id)["components"] == \
+        build_cbom(plain, result.run_id)["components"]
+    items = [i for i in load_ground_truth(Path("evals/ground_truth.yaml"))
+             if i["collector"] == "code"]
+    assert evaluate(marked, items).recall == evaluate(plain, items).recall == 1.0
+    text = build_report(engagement, result.run_id, result.surfaces, marked, [])
+    assert "## Accepted" in text and "it protects nothing" in text

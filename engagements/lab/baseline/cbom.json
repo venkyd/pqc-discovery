@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:66ece845-f943-5bbe-9d4e-cc96c0f8ed2f",
+  "serialNumber": "urn:uuid:20cc4649-c65c-50c4-8b24-07958f47ca23",
   "version": 1,
   "metadata": {
     "tools": {
@@ -232,6 +232,86 @@
     },
     {
       "type": "cryptographic-asset",
+      "name": "X25519Kyber768Draft00",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "code:007c8f0529c9",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/legacy/deploy/nginx.conf#tls-groups-3"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "pre_standard"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/pre-standard-pqc"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519Kyber768Draft00"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "MD5",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "bom-ref": "code:19f4f3ff43df",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/payments/cache.py#md5-hash-1"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "weakened"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/weak-hash"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "MD5"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "name": "RSA-2048",
       "cryptoProperties": {
         "assetType": "certificate",
@@ -274,6 +354,46 @@
         {
           "name": "pqc:key_size",
           "value": "2048"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "ECDH",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "code:227e436e1d64",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/legacy/server.go#tls-groups-pinned-1"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hndl"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "ECDH"
         }
       ]
     },
@@ -406,6 +526,46 @@
       ]
     },
     {
+      "type": "cryptographic-asset",
+      "name": "prime256v1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "code:a181d7423c4e",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/legacy/deploy/nginx.conf#tls-groups-1"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hndl"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "prime256v1"
+        }
+      ]
+    },
+    {
       "type": "library",
       "name": "go",
       "version": "1.22",
@@ -441,6 +601,46 @@
         {
           "name": "pqc:library",
           "value": "Go"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "code:b211b0f48d70",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/legacy/deploy/nginx.conf#tls-groups-2"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hybrid"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/hybrid-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519MLKEM768"
         }
       ]
     },
@@ -494,6 +694,50 @@
     },
     {
       "type": "cryptographic-asset",
+      "name": "AES-128",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher"
+        }
+      },
+      "bom-ref": "code:c32229f4044b",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/auth/session.js#aes-128-cipher-1"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "weakened"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/weak-symmetric"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "AES"
+        },
+        {
+          "name": "pqc:key_size",
+          "value": "128"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "name": "ECDSA-256",
       "cryptoProperties": {
         "assetType": "algorithm",
@@ -533,6 +777,126 @@
         {
           "name": "pqc:key_size",
           "value": "256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "SHA-1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "bom-ref": "code:e0929764468e",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/legacy/digest.go#sha1-hash-1"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "weakened"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/weak-hash"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "SHA-1"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "code:e4fb126299fe",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/legacy/deploy/sshd_config#ssh-kex-1"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hndl"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "X25519"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "ECDH",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "bom-ref": "code:e943e163d540",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "repo/legacy/Dockerfile#go-pq-off-1"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqc:quantum_risk",
+          "value": "hndl"
+        },
+        {
+          "name": "pqc:policy_rule",
+          "value": "nist/classical-key-establishment"
+        },
+        {
+          "name": "pqc:confidence",
+          "value": "medium"
+        },
+        {
+          "name": "pqc:collector",
+          "value": "code"
+        },
+        {
+          "name": "pqc:algorithm",
+          "value": "ECDH"
         }
       ]
     },

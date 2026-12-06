@@ -505,3 +505,110 @@ def test_weak_hashes_broken_ciphers_and_pinned_curves_are_found_and_strong_ones_
         "c.go#tls-groups-pinned-1": ("key_exchange", "ECDH", None, "medium"),
     }
     assert all("md5(" not in d["evidence"] and "createHash" not in d["evidence"] for d in drafts)
+
+
+def config_repo(tmp_path, files):
+    repo = tmp_path / "ops"
+    for name, text in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return str(repo)
+
+
+def config_found(drafts):
+    return {d["asset"]["location"].removeprefix("repo/ops/"): d for d in drafts}
+
+
+def test_an_nginx_curve_list_without_a_hybrid_group_is_classical(tmp_path):
+    repo = config_repo(tmp_path, {"deploy/nginx.conf": (
+        "server {\n  listen 443 ssl;\n  ssl_ecdh_curve prime256v1:secp384r1;\n}\n"
+        "server {\n  ssl_ecdh_curve X25519MLKEM768:X25519;\n}\n"
+        "server {\n  ssl_ecdh_curve X25519Kyber768Draft00:X25519;\n}\n"
+        "# ssl_ecdh_curve secp521r1;\n")})
+    found = config_found(code.scan_config_files(repo))
+    assert {k: v["crypto"]["algorithm"] for k, v in found.items()} == {
+        "deploy/nginx.conf#tls-groups-1": "prime256v1",
+        "deploy/nginx.conf#tls-groups-2": "X25519MLKEM768",
+        "deploy/nginx.conf#tls-groups-3": "X25519Kyber768Draft00",
+    }
+    first = found["deploy/nginx.conf#tls-groups-1"]
+    assert first["asset"] == {"type": "other", "name": "nginx.conf", "environment": "code",
+                              "location": "repo/ops/deploy/nginx.conf#tls-groups-1"}
+    assert first["crypto"] == {"function": "key_exchange", "algorithm": "prime256v1",
+                               "key_size": None, "protocol": "TLS"}
+    assert first["evidence"] == ("repo/ops/deploy/nginx.conf:3: ssl_ecdh_curve pins key "
+                                 "exchange to prime256v1, secp384r1")
+    assert first["confidence"] == "medium"
+
+
+@pytest.mark.parametrize(
+    "line,algorithm",
+    [("KexAlgorithms curve25519-sha256,ecdh-sha2-nistp256", "X25519"),
+     ("KexAlgorithms ecdh-sha2-nistp384", "ECDH"),
+     ("kexalgorithms diffie-hellman-group14-sha256", "DH"),
+     ("KexAlgorithms mlkem768x25519-sha256,curve25519-sha256", "X25519MLKEM768"),
+     ("KexAlgorithms ^curve25519-sha256", "X25519"),
+     ("KexAlgorithms sntrup761x25519-sha512", "sntrup761x25519-sha512")],
+)
+def test_a_pinned_ssh_key_exchange_list_names_its_algorithm(tmp_path, line, algorithm):
+    repo = config_repo(tmp_path, {"sshd_config": f"Port 22\n{line}\n"})
+    (draft,) = code.scan_config_files(repo)
+    assert draft["asset"]["location"] == "repo/ops/sshd_config#ssh-kex-1"
+    assert (draft["crypto"]["algorithm"], draft["crypto"]["protocol"]) == (algorithm, "SSH")
+    assert draft["evidence"].startswith("repo/ops/sshd_config:2: KexAlgorithms pins key exchange")
+
+
+@pytest.mark.parametrize("line", ["KexAlgorithms +diffie-hellman-group1-sha1",
+                                  "KexAlgorithms -curve25519-sha256",
+                                  "# KexAlgorithms curve25519-sha256"])
+def test_an_ssh_line_that_does_not_pin_the_list_is_not_a_finding(tmp_path, line):
+    assert code.scan_config_files(config_repo(tmp_path, {"sshd_config": line + "\n"})) == []
+
+
+def test_switching_off_gos_hybrid_key_exchange_is_a_finding(tmp_path):
+    repo = config_repo(tmp_path, {
+        "Dockerfile": "FROM scratch\nENV GODEBUG=tlsmlkem=0\n",
+        "k8s/deploy.yaml": "env:\n  - name: GODEBUG\n    value: \"http2client=0,tlsmlkem=0\"\n",
+        ".env": "GODEBUG=tlsmlkem=0\n",
+        "notes.md": "we set tlsmlkem=0 once\n",
+    })
+    found = config_found(code.scan_config_files(repo))
+    assert set(found) == {"Dockerfile#go-pq-off-1", "k8s/deploy.yaml#go-pq-off-1"}
+    draft = found["Dockerfile#go-pq-off-1"]
+    assert draft["crypto"] == {"function": "key_exchange", "algorithm": "ECDH",
+                               "key_size": None, "protocol": "TLS"}
+    assert draft["evidence"] == ("repo/ops/Dockerfile:2: Go's hybrid ML-KEM key exchange "
+                                 "is switched off (tlsmlkem=0)")
+
+
+def test_text_from_a_config_file_never_reaches_a_finding(tmp_path):
+    hostile = "x25519`<img>\x1b[31m"
+    repo = config_repo(tmp_path, {
+        "nginx.conf": f"ssl_ecdh_curve {hostile}:[link](http://evil.example);\n",
+        "sshd_config": "KexAlgorithms " + "a" * 500 + "\n",
+    })
+    drafts = code.scan_config_files(repo)
+    assert len(drafts) == 2
+    for draft in drafts:
+        assert draft["crypto"]["algorithm"] == "unknown" and draft["confidence"] == "low"
+        assert draft["evidence"].endswith("pins key exchange to a list that could not be read")
+
+
+def test_config_scan_skips_symlinks_huge_files_and_other_file_types(tmp_path):
+    repo = config_repo(tmp_path, {
+        "huge.conf": "ssl_ecdh_curve prime256v1;\n" + "#" * (code.MAX_CONFIG_FILE_BYTES + 1),
+        "readme.txt": "ssl_ecdh_curve prime256v1;\n",
+        ".git/config.conf": "ssl_ecdh_curve prime256v1;\n",
+    })
+    outside = tmp_path / "outside.conf"
+    outside.write_text("ssl_ecdh_curve prime256v1;\n")
+    os.symlink(outside, Path(repo) / "link.conf")
+    assert code.scan_config_files(repo) == []
+
+
+def test_the_collector_reports_pinned_configuration(tmp_path, monkeypatch):
+    repo = config_repo(tmp_path, {"nginx.conf": "ssl_ecdh_curve prime256v1;\n"})
+    monkeypatch.setattr(code, "run_semgrep", lambda target: {"results": [], "paths": {"scanned": []}})
+    drafts = list(code.CodeCollector().collect([repo], lab_engagement([repo])))
+    assert [d["asset"]["location"] for d in drafts] == ["repo/ops/nginx.conf#tls-groups-1"]

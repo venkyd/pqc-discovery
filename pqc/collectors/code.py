@@ -25,6 +25,16 @@ CERTIFICATE_SUFFIXES = {".pem", ".crt", ".cer"}
 MAX_CERTIFICATE_FILE_BYTES = 1_000_000
 SKIP_DIRECTORIES = {".git", "node_modules"}
 _GO_DIRECTIVE = re.compile(r"^go\s+(\d+\.\d+(?:\.\d+)?)\s*$", re.M)
+# Configuration that can pin key exchange. Environment files are never read.
+CONFIG_SUFFIXES = {".conf", ".cnf", ".yaml", ".yml", ".sh", ".service", ".toml", ".mod", ".go"}
+CONFIG_NAMES = {"sshd_config", "ssh_config"}
+MAX_CONFIG_FILE_BYTES = 1_000_000
+_NAME = re.compile(r"[A-Za-z0-9_.@+-]{1,60}")
+_NGINX_GROUPS = re.compile(r"^[ \t]*ssl_ecdh_curve[ \t]+([^;#\n]+);", re.M)
+_SSH_KEX = re.compile(r"^[ \t]*KexAlgorithms[ \t=]+([^\s#]+)", re.M | re.I)
+_GO_PQ_OFF = re.compile(r"\btlsmlkem=0\b")
+_SSH_FAMILY = (("mlkem768x25519", "X25519MLKEM768"), ("curve25519", "X25519"),
+               ("ecdh-sha2", "ECDH"), ("diffie-hellman", "DH"))
 log = logging.getLogger("pqc.collector")
 
 
@@ -241,6 +251,86 @@ def scan_go_mod(repo: str) -> list[dict]:
     return drafts
 
 
+def _is_config(path: Path) -> bool:
+    return (path.suffix.lower() in CONFIG_SUFFIXES or path.name in CONFIG_NAMES
+            or path.name.startswith("Dockerfile"))
+
+
+def _ssh_algorithm(name: str) -> str:
+    lowered = name.lower()
+    for marker, algorithm in _SSH_FAMILY:
+        if marker in lowered:
+            return algorithm
+    return name
+
+
+def _pinned(names: list[str], to_algorithm) -> tuple[str, str, str]:
+    """Algorithm, what to say, and confidence for a pinned list of group names.
+
+    A name is used only when it is a plain token, so text from the file cannot
+    reach a finding. A hybrid group anywhere in the list decides it; failing
+    that a draft Kyber group; failing that the first entry.
+    """
+    if not names or len(names) > 20 or not all(_NAME.fullmatch(name) for name in names):
+        return "unknown", "a list that could not be read", "low"
+    algorithms = [to_algorithm(name) for name in names]
+    chosen = algorithms[0]
+    for marker in ("kyber", "mlkem"):  # mlkem last, so it wins
+        chosen = next((a for a in algorithms if marker in a.lower()), chosen)
+    return chosen, ", ".join(names), "medium"
+
+
+def scan_config_files(repo: str) -> list[dict]:
+    """Configuration that pins key exchange to classical groups: nginx
+    ssl_ecdh_curve, SSH KexAlgorithms, and Go's tlsmlkem=0 switch.
+
+    Evidence never quotes the line; it names the directive and the groups.
+    """
+    repo_root = Path(repo).resolve()
+    drafts = []
+    for path in _repo_files(repo_root):
+        if not _is_config(path):
+            continue
+        try:
+            if path.stat().st_size > MAX_CONFIG_FILE_BYTES:
+                continue
+            text = path.read_text(errors="replace")
+        except OSError:
+            continue
+        hits = []  # (slug, offset, algorithm, protocol, what, confidence)
+        for match in _NGINX_GROUPS.finditer(text):
+            names = [n for n in re.split(r"[:\s]+", match.group(1).strip()) if n]
+            algorithm, listed, confidence = _pinned(names, lambda name: name)
+            hits.append(("tls-groups", match.start(), algorithm, "TLS",
+                         f"ssl_ecdh_curve pins key exchange to {listed}", confidence))
+        for match in _SSH_KEX.finditer(text):
+            value = match.group(1)
+            if value[0] in "+-":
+                continue  # adds to or removes from the defaults: not a pinned list
+            names = [n for n in value.lstrip("^").split(",") if n]
+            algorithm, listed, confidence = _pinned(names, _ssh_algorithm)
+            hits.append(("ssh-kex", match.start(), algorithm, "SSH",
+                         f"KexAlgorithms pins key exchange to {listed}", confidence))
+        for match in _GO_PQ_OFF.finditer(text):
+            hits.append(("go-pq-off", match.start(), "ECDH", "TLS",
+                         "Go's hybrid ML-KEM key exchange is switched off (tlsmlkem=0)",
+                         "medium"))
+        where = _relative(repo_root, path)
+        counts: dict[str, int] = defaultdict(int)
+        for slug, offset, algorithm, protocol, what, confidence in sorted(hits):
+            counts[slug] += 1
+            line = text.count("\n", 0, offset) + 1
+            drafts.append({
+                "asset": {"type": "other", "name": path.name, "environment": "code",
+                          "location": f"{where}#{slug}-{counts[slug]}"},
+                "crypto": {"function": "key_exchange", "algorithm": algorithm,
+                           "key_size": None, "protocol": protocol},
+                "evidence": f"{where}:{line}: {what}",
+                "confidence": confidence,
+            })
+    return drafts
+
+
 class CodeCollector:
     name = "code"
     scope_kind = "repos"
@@ -263,6 +353,7 @@ class CodeCollector:
             yield from parse_semgrep(output, str(target))
             yield from scan_certificate_files(str(target))
             yield from scan_go_mod(str(target))
+            yield from scan_config_files(str(target))
 
 
 register(CodeCollector())
